@@ -160,6 +160,9 @@ fn attach_layout_and_source_links(result: &mut Value, input: &UiValidateInput) {
     if input.section_coverage.is_some() {
         rules.push(asset_guard::COVERAGE_RULE);
     }
+    if input.source_map.is_some() && input.files.is_none() {
+        rules.push(devup_mcp_devup_ui::ui_validate::token_bindings::RULE);
+    }
     if input.files.is_some() {
         rules.extend([
             "file-placement",
@@ -259,6 +262,35 @@ fn attach_layout_and_source_links(result: &mut Value, input: &UiValidateInput) {
             "../text/mod-attach_layout_and_source_links-a7298619.md"
         ));
     }
+}
+
+/// `$token`s in the tsx that are not the token the export wrote for the
+/// variable the Figma node binds there, joined to the supplied sourceMap on
+/// elementIndex + attribute. Only variable-token entries are evidence; the
+/// sourceMap describes one tsx, so a files bundle is not checked.
+fn token_binding_violations(
+    input: &UiValidateInput,
+) -> Vec<devup_mcp_devup_ui::ui_validate::Violation> {
+    use devup_mcp_devup_ui::ui_validate::token_bindings::{TokenBinding, token_binding_findings};
+    let (Some(source_map), None) = (&input.source_map, &input.files) else {
+        return Vec::new();
+    };
+    let bindings = source_map
+        .entries
+        .iter()
+        .chain(&source_map.tsx)
+        .filter(|entry| entry.resolution.as_deref().is_none_or(|r| r == "variable-token"))
+        .filter_map(|entry| {
+            Some(TokenBinding {
+                element_index: entry.element_index?,
+                node_id: entry.node_id.clone(),
+                property: entry.property.clone(),
+                generated_property: entry.generated_property.clone()?,
+                variable_id: entry.variable_id.clone()?,
+            })
+        })
+        .collect::<Vec<_>>();
+    token_binding_findings(&input.tsx, &bindings)
 }
 
 /// A hardcoded value whose Figma node binds no variable is what the design

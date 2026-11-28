@@ -125,3 +125,12 @@ inventory are unchanged; only these seven snapshot checksums change. This is a
 browser line-balancing policy, not new pixel evidence for the pinned screens;
 a diff caused only by Figma breaking inside a Korean word is a documented
 policy difference.
+
+The fixed-asset shrink correction adds `flexShrink="0"` to 24 reviewed codegen
+snapshots. Each changed element is an icon or image whose captured size on its
+parent's auto-layout axis is FIXED; Figma never shrinks such a child, while CSS
+shrinks it when a neighbouring label runs longer than the drawing. The review
+checks that every other attribute value and text node is unchanged, allowing
+formatter line wrapping. Only those snapshot checksums are synchronized; case
+inputs, upstream source identity and test inventory are preserved. This is a
+static layout correction, not a new browser pixel measurement.

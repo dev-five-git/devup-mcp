@@ -16,6 +16,7 @@ expression: actual
         aspectRatio="1"
         bg="#000"
         boxSize="28px"
+        flexShrink="0"
         maskImage="url(/icons/cog.svg)"
         maskPos="center"
         maskRepeat="no-repeat"

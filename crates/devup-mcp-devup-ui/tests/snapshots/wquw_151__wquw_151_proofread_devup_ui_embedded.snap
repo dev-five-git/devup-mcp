@@ -59,7 +59,13 @@ export function AStoryFProofread() {
             >
               담담체
             </Text>
-            <Image alt="write" aspectRatio="1" boxSize="20px" src="/icons/write.svg" />
+            <Image
+              alt="write"
+              aspectRatio="1"
+              boxSize="20px"
+              flexShrink="0"
+              src="/icons/write.svg"
+            />
           </Center>
           <Center border="solid 1px $border" borderRadius="12px" flexDir="column" p="11px">
             <Flex alignItems="center" gap="12px">
@@ -93,6 +99,7 @@ export function AStoryFProofread() {
                 aspectRatio="1"
                 bg="$caption"
                 boxSize="16px"
+                flexShrink="0"
                 maskImage="url(/icons/icons.svg)"
                 maskPos="center"
                 maskRepeat="no-repeat"
@@ -202,6 +209,7 @@ export function AStoryFProofread() {
               aspectRatio="1"
               bg="$text"
               boxSize="20px"
+              flexShrink="0"
               maskImage="url(/icons/icons.svg)"
               maskPos="center"
               maskRepeat="no-repeat"
@@ -235,7 +243,13 @@ export function AStoryFProofread() {
               제목
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"
@@ -291,7 +305,13 @@ export function AStoryFProofread() {
               1단락
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"
@@ -347,7 +367,13 @@ export function AStoryFProofread() {
               2단락
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"
@@ -411,7 +437,13 @@ export function AStoryFProofread() {
               3단락
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"
@@ -467,7 +499,13 @@ export function AStoryFProofread() {
               4단락
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"

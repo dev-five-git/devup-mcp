@@ -16,6 +16,7 @@ expression: actual
         aspectRatio="1"
         bg="$textLight"
         boxSize="24px"
+        flexShrink="0"
         maskImage="url(/icons/back.svg)"
         maskPos="center"
         maskRepeat="no-repeat"

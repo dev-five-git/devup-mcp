@@ -10,6 +10,7 @@ expression: actual
         aspectRatio="1"
         bg="$primary"
         boxSize="20px"
+        flexShrink="0"
         maskImage="url(/icons/plus.svg)"
         maskPos="center"
         maskRepeat="no-repeat"

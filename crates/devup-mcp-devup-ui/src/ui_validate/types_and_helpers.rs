@@ -6,6 +6,8 @@ mod blur_layers;
 pub mod site;
 #[path = "wiring.rs"]
 pub mod wiring;
+#[path = "token_bindings.rs"]
+pub mod token_bindings;
 #[path = "visual_behavior.rs"]
 pub mod visual_behavior;
 #[path = "delivery_quality.rs"]

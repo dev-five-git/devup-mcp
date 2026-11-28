@@ -218,44 +218,26 @@ fn reports_alias_cycles_instead_of_inventing_values() {
 
 #[test]
 fn resolves_token_conflicts_deterministically_across_input_orders() {
+    // `Color/Primary` and `Legacy/Primary` used to share `primary`, and one
+    // of them was dropped. Each keeps its own colour under its own name now,
+    // whatever order the catalog arrived in, and nothing is in conflict.
     let first = generate_devup_json(&conflicting_variables(false), ThemeScope::File).unwrap();
     let reversed = generate_devup_json(&conflicting_variables(true), ThemeScope::File).unwrap();
 
     assert_eq!(first.json, reversed.json);
-    assert!(first.json.contains("\"primary\": \"#ff0000\""));
-    assert_eq!(first.conflicts, reversed.conflicts);
-    assert_eq!(first.conflicts.len(), 1);
-    assert_eq!(first.conflicts[0].token, "primary");
-    assert_eq!(first.conflicts[0].mode, "default");
-    assert_eq!(first.conflicts[0].winner_variable_id, "var:a");
-    assert_eq!(
-        first.conflicts[0]
-            .candidates
-            .iter()
-            .map(|candidate| candidate.variable_id.as_str())
-            .collect::<Vec<_>>(),
-        vec!["var:a", "var:z"]
-    );
-    assert_eq!(
-        first.conflicts[0].candidates[0].collection_name,
-        "Foundation"
-    );
-    assert_eq!(first.conflicts[0].candidates[0].raw_name, "Color/Primary");
-    assert_eq!(first.conflicts[0].candidates[0].mode_id, "mode:default");
-    assert_eq!(
-        first.conflicts[0].candidates[0].value_hash,
-        "db5d24235bf240470a890fbfe94cc1cc2a17489e1aa65c9ede395d8be4d0f71a"
-    );
-    assert_eq!(
-        first.conflicts[0].candidates[1].value_hash,
-        "904aff52bad2d6d9406b096ad03367bbe25737d47d36eb06f74411bd126f72b9"
+    assert!(
+        first.json.contains("\"colorPrimary\": \"#ff0000\""),
+        "{}",
+        first.json
     );
     assert!(
-        first
-            .diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.code == "DEVUP_THEME_TOKEN_CONFLICT")
+        first.json.contains("\"legacyPrimary\": \"#0000ff\""),
+        "{}",
+        first.json
     );
+    assert!(!first.json.contains("\"primary\""), "{}", first.json);
+    assert!(first.conflicts.is_empty(), "{:?}", first.conflicts);
+    assert_eq!(first.conflicts, reversed.conflicts);
 }
 
 fn conflicting_variables(reversed: bool) -> VariableSnapshot {

@@ -10,7 +10,7 @@ pub use devup_json::{
     Completeness, ThemeConflict, ThemeConflictCandidate, ThemeCounts, ThemeOutput, ThemeScope,
     ThemeSkippedStyle, ThemeUnresolvedVariable, ThemeVariableSource, VariableCollection,
     VariableDefinition, VariableMode, VariableSnapshot, VariableStyle, generate_devup_json,
-    variable_snapshot_from_result,
+    variable_snapshot_from_result, variable_token_names,
 };
 pub use project_theme::{
     ProjectTheme, TokenCategory, TokenEntry, closest_tokens, edit_distance, normalize_identifier,

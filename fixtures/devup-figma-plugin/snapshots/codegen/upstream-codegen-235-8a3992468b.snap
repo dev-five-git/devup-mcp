@@ -6,9 +6,16 @@ expression: actual
 "export function SvgDetail() {
   return (
     <Flex alignItems="center" gap="8px">
-      <Image alt="" aspectRatio="1" boxSize="28px" src="/icons/icon.svg" />
+      <Image
+        alt=""
+        aspectRatio="1"
+        boxSize="28px"
+        flexShrink="0"
+        src="/icons/icon.svg"
+      />
       <Box
         bg="$text"
+        flexShrink="0"
         h="28px"
         maskImage="url(/icons/logo.svg)"
         maskPos="center"

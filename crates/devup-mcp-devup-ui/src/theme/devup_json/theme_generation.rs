@@ -178,6 +178,22 @@ pub fn generate_devup_json(
     snapshot: &VariableSnapshot,
     scope: ThemeScope,
 ) -> Result<ThemeOutput, DevupError> {
+    generate_devup_json_named(snapshot, scope, &variable_token_names(snapshot))
+}
+
+/// [`generate_devup_json`] under names computed from a larger catalog than
+/// `snapshot` — a selection of it keeps the names the whole file gives.
+pub(crate) fn generate_devup_json_named(
+    snapshot: &VariableSnapshot,
+    scope: ThemeScope,
+    names: &BTreeMap<String, String>,
+) -> Result<ThemeOutput, DevupError> {
+    let name_of = |variable: &VariableDefinition| {
+        names
+            .get(&variable.id)
+            .cloned()
+            .unwrap_or_else(|| base_variable_token(variable))
+    };
     let mut diagnostics = Vec::new();
     let mut conflicts = Vec::new();
     let mut unresolved_variables = Vec::new();
@@ -267,10 +283,7 @@ pub fn generate_devup_json(
         {
             continue;
         }
-        let token = variable_token(
-            &variable.name,
-            variable.code_syntax.get("WEB").map(String::as_str),
-        );
+        let token = name_of(variable);
         let is_alias = |mode_id: &str| {
             variable
                 .values_by_mode
@@ -449,13 +462,7 @@ pub fn generate_devup_json(
     let variable_names = variables
         .values()
         .map(|variable| {
-            (
-                variable.id.as_str(),
-                variable_token(
-                    &variable.name,
-                    variable.code_syntax.get("WEB").map(String::as_str),
-                ),
-            )
+(variable.id.as_str(), name_of(variable))
         })
         .collect::<BTreeMap<_, _>>();
     let selected_style_ids = (scope != ThemeScope::File && !snapshot.used_style_ids.is_empty())

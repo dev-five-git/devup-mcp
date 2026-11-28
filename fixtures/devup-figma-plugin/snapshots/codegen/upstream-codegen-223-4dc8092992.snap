@@ -165,6 +165,7 @@ expression: actual
           <Box
             bg="$gray300"
             boxSize="24px"
+            flexShrink="0"
             maskImage="url(/icons/ic-round-arrow-left.svg)"
             maskPos="center"
             maskRepeat="no-repeat"
@@ -196,6 +197,7 @@ expression: actual
           <Box
             bg="$gray300"
             boxSize="24px"
+            flexShrink="0"
             maskImage="url(/icons/ic-round-arrow-left.svg)"
             maskPos="center"
             maskRepeat="no-repeat"
@@ -227,6 +229,7 @@ expression: actual
           <Box
             bg="$gray300"
             boxSize="24px"
+            flexShrink="0"
             maskImage="url(/icons/ic-round-arrow-left.svg)"
             maskPos="center"
             maskRepeat="no-repeat"

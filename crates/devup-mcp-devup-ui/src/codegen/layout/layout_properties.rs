@@ -648,8 +648,14 @@ pub(super) fn push_layout_props(
                 "paddingBottom",
             )
         };
-        if view.string(sizing) == Some("FIXED") && line_overflows(snapshot, parent, size, near, far)
-        {
+        let fixed = view.string(sizing) == Some("FIXED");
+        // An icon or picture drawn at a fixed size is never meant to give way
+        // to its neighbours, at any width: Figma does not shrink it, and a
+        // label that runs longer at runtime than in the drawing would squeeze
+        // a 24px icon in the same row to a sliver. (Figma has no shrink
+        // factor of its own: FIXED is how it says a child keeps its size.)
+        let never_shrinks = fixed && crate::codegen::asset_kind(snapshot, node).is_some();
+        if never_shrinks || (fixed && line_overflows(snapshot, parent, size, near, far)) {
             string_prop(props, "flexShrink", "0");
         }
     }

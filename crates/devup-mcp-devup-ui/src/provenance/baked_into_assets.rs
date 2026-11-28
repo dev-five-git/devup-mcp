@@ -574,6 +574,7 @@ pub(crate) fn finalize_tsx(
             .push(asset);
     }
     let mut entries = Vec::new();
+    let mut unverified_variables = Vec::<UnverifiedVariableEntry>::new();
     for (node_id, range) in node_ranges {
         let Some(node) = snapshot.nodes.get(&node_id) else {
             continue;
@@ -703,7 +704,32 @@ pub(crate) fn finalize_tsx(
             };
             let end = value_start + value_end + 1;
             let value = &opening[value_start..value_start + value_end];
-            let variable_id = find_resource_id(value, variable_tokens, '$');
+            let mut evidence_node = None;
+            let variable_id = match verified_resource_source(
+                value,
+                variable_tokens,
+                Some(snapshot),
+                node,
+                property,
+                &emitted_ranges,
+            ) {
+                // A descendant drawn by this element proves the variable; the
+                // attribute stays this element's, and the variable is entered
+                // under the descendant that binds it.
+                Ok(Some((source_node, variable_id))) if source_node != node_id => {
+                    evidence_node = Some((source_node, variable_id));
+                    None
+                }
+                Ok(found) => found.map(|(_, variable_id)| variable_id),
+                Err(mut unverified) => {
+                    unverified.generated_range = Some(GeneratedRange {
+                        start: range.start + open_relative + start,
+                        end: range.start + open_relative + end,
+                    });
+                    unverified_variables.push(unverified);
+                    None
+                }
+            };
             let style_id = (*prop == "typography")
                 .then(|| {
                     style_tokens
@@ -793,6 +819,17 @@ pub(crate) fn finalize_tsx(
                 style_id,
                 resolution,
             ));
+            if let Some((source_node, variable_id)) = evidence_node {
+                entries.push(generated_entry(
+                    range.start + open_relative + start,
+                    range.start + open_relative + end,
+                    &source_node,
+                    property,
+                    Some(variable_id),
+                    None,
+                    "variable-token",
+                ));
+            }
         }
 
         if crate::codegen::folded_mask_dimensions(snapshot, node).is_some() {
@@ -865,11 +902,11 @@ pub(crate) fn finalize_tsx(
             add_text_entries(
                 &tsx,
                 &range,
-                &node_id,
                 node,
                 variable_tokens,
                 style_tokens,
                 &mut entries,
+                &mut unverified_variables,
             );
         }
     }
@@ -881,6 +918,19 @@ pub(crate) fn finalize_tsx(
         &assets_by_node,
         &mut entries,
     );
+    // A token the attribute's own node does not bind may still be the
+    // flattened paint of a descendant it represents; that pass recorded it
+    // under the descendant's id. Only a token nothing accounts for is left.
+    unverified_variables.retain(|unverified| {
+        !entries.iter().any(|entry| {
+            entry.resolution == "variable-token"
+                && entry.generated_range == unverified.generated_range
+                && entry
+                    .variable_id
+                    .as_ref()
+                    .is_some_and(|id| unverified.candidate_variable_ids.contains(id))
+        })
+    });
     entries.sort_by(|left, right| {
         let left_range = left.generated_range.as_ref();
         let right_range = right.generated_range.as_ref();
@@ -898,6 +948,7 @@ pub(crate) fn finalize_tsx(
             asset_css_mappings: Vec::new(),
             variable_tokens: variable_tokens.clone(),
             style_tokens: style_tokens.clone(),
+            unverified_variables,
         },
     )
 }

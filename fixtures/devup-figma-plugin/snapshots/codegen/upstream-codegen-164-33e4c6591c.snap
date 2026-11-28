@@ -30,6 +30,7 @@ expression: actual
       <Box
         bg="#FFF"
         boxSize="20px"
+        flexShrink="0"
         maskImage="url(/icons/arrow.svg)"
         maskPos="center"
         maskRepeat="no-repeat"

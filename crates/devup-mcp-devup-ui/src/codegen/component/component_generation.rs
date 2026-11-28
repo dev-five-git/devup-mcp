@@ -78,6 +78,15 @@ impl CodegenOptions {
     ) -> Self {
         self.text_style_tokens = named_tokens(styles, "styles");
         self.variable_tokens = named_tokens(variables, "variables");
+        // The theme's own names, collision-free across the whole catalog, so
+        // a `$token` in the code is the key `devup.json` defines for exactly
+        // that variable.
+        if let Some(snapshot) =
+            variables.and_then(|result| crate::theme::variable_snapshot_from_result(result).ok())
+        {
+            self.variable_tokens
+                .extend(crate::theme::variable_token_names(&snapshot));
+        }
         self.length_tokens = length_tokens(variables);
         let mut snapshot = variables
             .and_then(|result| crate::theme::variable_snapshot_from_result(result).ok())
@@ -139,15 +148,13 @@ fn length_tokens(variables: Option<&UpstreamResult>) -> BTreeMap<String, LengthT
     else {
         return BTreeMap::new();
     };
+    let names = crate::theme::variable_token_names(&snapshot);
     snapshot
         .variables
         .iter()
         .chain(&snapshot.used_remote_variables)
         .filter_map(|variable| {
-            let token = variable_token(
-                &variable.name,
-                variable.code_syntax.get("WEB").map(String::as_str),
-            );
+            let token = names.get(&variable.id)?.clone();
             let value = lengths.get(&token)?.clone();
             Some((variable.id.clone(), LengthToken { token, value }))
         })

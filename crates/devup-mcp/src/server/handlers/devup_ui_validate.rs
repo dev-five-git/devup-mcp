@@ -207,6 +207,11 @@ impl DevupServer {
         // And with no theme the token check is skipped rather than passed,
         // which a bare `checkedTokens` cannot distinguish.
         use devup_mcp_devup_ui::ui_validate::Severity;
+        let mismatched = token_binding_violations(&input);
+        if !mismatched.is_empty() {
+            report.ok = false;
+        }
+        report.violations.extend(mismatched);
         relax_unbound_token_matches(&mut report.violations, &input);
         if input.strict {
             report.ok = report.violations.iter().all(|finding| {

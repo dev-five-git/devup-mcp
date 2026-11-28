@@ -8,6 +8,7 @@ expression: actual
     <VStack justifyContent="center" overflow="hidden" px="3px" py="2px">
       <Box
         bg="#673535"
+        flexShrink="0"
         h="15.02px"
         maskImage="url(/icons/recommend-group-2.svg)"
         maskPos="center"
@@ -17,6 +18,7 @@ expression: actual
       />
       <Box
         bg="$caption"
+        flexShrink="0"
         h="15.02px"
         maskImage="url(/icons/recommend-vector.svg)"
         maskPos="center"

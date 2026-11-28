@@ -319,10 +319,14 @@ async fn r16_verdict_scope_identifies_remaining_asset_axes_without_diagnostics()
 
 #[tokio::test]
 async fn r16_complete_scope_and_mapping_semantics_survive_resource_delivery() {
+    // The real wquw-118 screen sits at the 1 MiB inline cap, which its
+    // verified provenance (one derivation per emitted attribute) passes;
+    // `Auto` is the delivery the cap's own error points callers to, and it
+    // must keep the same semantics as an explicit resource.
     for (delivery_mode, real_fill) in [
         (DeliveryMode::Inline, false),
         (DeliveryMode::Resource, false),
-        (DeliveryMode::Inline, true),
+        (DeliveryMode::Auto, true),
         (DeliveryMode::Resource, true),
     ] {
         let data: CollectedPayload = if real_fill {
