@@ -302,13 +302,15 @@ const PROP_SOURCES: &[(&str, &str)] = &[
 fn add_text_entries(
     tsx: &str,
     range: &GeneratedRange,
-    node_id: &str,
     node: &devup_mcp_figma::RawNode,
     variable_tokens: &BTreeMap<String, String>,
     style_tokens: &BTreeMap<String, String>,
     entries: &mut Vec<ProvenanceEntry>,
+    unverified: &mut Vec<UnverifiedVariableEntry>,
 ) {
+    let node_id = node.id.as_str();
     let source = &tsx[range.start..range.end];
+    let bound = bound_variable_ids(node, None);
     let view = node.typed_view();
     let segments = view
         .value("styledTextSegments")
@@ -389,6 +391,19 @@ fn add_text_entries(
             let prop_end = source[start..]
                 .find('"')
                 .map_or(start + needle.len(), |offset| start + offset + 1);
+            if !bound.contains(variable_id) {
+                unverified.push(UnverifiedVariableEntry {
+                    node_id: node_id.to_owned(),
+                    property: "styledTextSegments".to_owned(),
+                    token: token.clone(),
+                    candidate_variable_ids: vec![variable_id.clone()],
+                    generated_range: Some(GeneratedRange {
+                        start: range.start + prop_start,
+                        end: range.start + prop_end,
+                    }),
+                });
+                continue;
+            }
             entries.push(generated_entry(
                 range.start + prop_start,
                 range.start + prop_end,
@@ -649,4 +664,174 @@ mod line_height_calculation_tests {
                 .contains("kept as a percentage")
         );
     }
+}
+
+/// A `$token` in a generated attribute whose variable is not bound where the
+/// attribute says it came from. Never recorded as a variable mapping; counted
+/// so the summary says how many were refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnverifiedVariableEntry {
+    pub node_id: String,
+    pub property: String,
+    pub token: String,
+    pub candidate_variable_ids: Vec<String>,
+    #[serde(skip)]
+    pub generated_range: Option<GeneratedRange>,
+}
+
+/// Every variable id bound on `node`, in document order of its fields: the
+/// `boundVariables` map and any `VARIABLE_ALIAS` inside a paint, effect or
+/// segment. With `property`, only the bindings of that field —
+/// `boundVariables[property]` and `paint.boundVariables.color` of the paints
+/// in it — and, for a paint list, the paint drawn on top first.
+fn bound_variable_ids(node: &devup_mcp_figma::RawNode, property: Option<&str>) -> Vec<String> {
+    fn scan(value: &serde_json::Value, output: &mut Vec<String>) {
+        match value {
+            serde_json::Value::Object(object) => {
+                if object.get("type").and_then(serde_json::Value::as_str) == Some("VARIABLE_ALIAS")
+                    && let Some(id) = object
+                        .get("id")
+                        .and_then(serde_json::Value::as_str)
+                        .filter(|id| !id.is_empty() && *id != "figma.mixed" && *id != "MIXED")
+                    && !output.iter().any(|known| known == id)
+                {
+                    output.push(id.to_owned());
+                }
+                object.values().for_each(|value| scan(value, output));
+            }
+            serde_json::Value::Array(values) => values.iter().for_each(|value| scan(value, output)),
+            _ => {}
+        }
+    }
+    let view = node.typed_view();
+    let mut output = Vec::new();
+    match property {
+        Some(property) => {
+            if let Some(paints) = view.value(property).and_then(serde_json::Value::as_array) {
+                // Figma paints the last paint of a list on top: that is the
+                // one a single CSS colour stands for.
+                for paint in paints.iter().rev() {
+                    if paint.get("visible").and_then(serde_json::Value::as_bool) != Some(false) {
+                        scan(paint, &mut output);
+                    }
+                }
+            } else if let Some(value) = view.value(property) {
+                scan(value, &mut output);
+            }
+            if let Some(bound) = view.value("boundVariables").and_then(|b| b.get(property)) {
+                scan(bound, &mut output);
+            }
+            // Mixed text keeps its paints per character range: in the
+            // segments, and as `textRangeFills` among the bindings.
+            if node.node_type == "TEXT" && property == "fills" {
+                if let Some(bound) = view
+                    .value("boundVariables")
+                    .and_then(|b| b.get("textRangeFills"))
+                {
+                    scan(bound, &mut output);
+                }
+                for segment in view
+                    .value("styledTextSegments")
+                    .and_then(serde_json::Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    if let Some(fills) = segment.get("fills") {
+                        scan(fills, &mut output);
+                    }
+                }
+            }
+        }
+        None => {
+            for (_, value) in node.fields.iter().chain(&node.extra) {
+                scan(value, &mut output);
+            }
+        }
+    }
+    output
+}
+
+/// The fields whose bindings a `$token` written for `property` can come
+/// from. A paint list is its own evidence; any other field (a radius, a
+/// padding, a size) may be bound under a more specific key, so the whole node
+/// is.
+fn binding_is_paint(property: &str) -> bool {
+    matches!(property, "fills" | "strokes" | "effects")
+}
+
+/// The variable a generated attribute value stands for on `node`, proven by
+/// the node's own bindings: of the variables whose `$token` appears in
+/// `value`, the one bound to `property` (the paint drawn on top first), else
+/// one bound anywhere on the node for a non-paint property. A token no
+/// binding of the node accounts for is returned as unverified instead.
+///
+/// Returns the node whose binding proves it, too: `node`
+/// itself, or — with `snapshot` — a descendant that is not an element of its
+/// own (`emitted` has no range for it) and so is drawn by this one, as an
+/// icon's vector is drawn by the box that masks it. A descendant that is its
+/// own element is never evidence for its parent: an inlined button's label
+/// binds the label, not the button.
+fn verified_resource_source(
+    value: &str,
+    tokens: &BTreeMap<String, String>,
+    snapshot: Option<&Snapshot>,
+    node: &devup_mcp_figma::RawNode,
+    property: &str,
+    emitted: &BTreeMap<String, GeneratedRange>,
+) -> Result<Option<(String, String)>, UnverifiedVariableEntry> {
+    let candidates = tokens
+        .iter()
+        .filter(|(id, token)| {
+            find_resource_id(value, &BTreeMap::from([((*id).clone(), (*token).clone())]), '$')
+                .is_some()
+        })
+        .map(|(id, _)| id.clone())
+        .collect::<Vec<_>>();
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+    let own = bound_variable_ids(node, Some(property));
+    if let Some(id) = own.iter().find(|id| candidates.contains(id)) {
+        return Ok(Some((node.id.clone(), id.clone())));
+    }
+    if !binding_is_paint(property)
+        && let Some(id) = bound_variable_ids(node, None)
+            .into_iter()
+            .find(|id| candidates.contains(id))
+    {
+        return Ok(Some((node.id.clone(), id)));
+    }
+    if let Some(snapshot) = snapshot {
+        let mut pending = node.typed_view().child_ids().map(str::to_owned).collect::<Vec<_>>();
+        while let Some(child_id) = pending.pop() {
+            if emitted.contains_key(&child_id) {
+                continue;
+            }
+            let Some(child) = snapshot.nodes.get(&child_id) else {
+                continue;
+            };
+            if child.typed_view().bool("visible") == Some(false) {
+                continue;
+            }
+            if let Some(id) = bound_variable_ids(child, Some(property))
+                .into_iter()
+                .find(|id| candidates.contains(id))
+            {
+                return Ok(Some((child_id, id)));
+            }
+            pending.extend(child.typed_view().child_ids().map(str::to_owned));
+        }
+    }
+    Err(UnverifiedVariableEntry {
+        node_id: node.id.clone(),
+        property: property.to_owned(),
+        token: candidates
+            .first()
+            .and_then(|id| tokens.get(id))
+            .cloned()
+            .unwrap_or_default(),
+        candidate_variable_ids: candidates,
+        generated_range: None,
+    })
 }

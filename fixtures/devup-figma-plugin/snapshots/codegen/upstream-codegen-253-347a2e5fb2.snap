@@ -44,6 +44,7 @@ expression: actual
           <Image
             alt="Frame 568"
             aspectRatio="400 / 300"
+            flexShrink="0"
             h="300px"
             minH="0"
             minW="0"
@@ -56,6 +57,7 @@ expression: actual
             <Box
               aspectRatio="1.59"
               bg="$gold"
+              flexShrink="0"
               h="64px"
               maskImage="url(/icons/section-1-group-27.svg)"
               maskPos="center"

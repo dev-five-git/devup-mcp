@@ -425,8 +425,10 @@ pub struct UiValidateInput {
     pub strict: bool,
     /// The `sourceMap` devup_figma_export returned with this tsx. Violations
     /// are joined to its entries on `elementIndex`, naming the Figma node and
-    /// field the offending attribute was generated from. Not joined with
-    /// files, which number elements per file.
+    /// field the offending attribute was generated from, and a `$token` that
+    /// differs from the one exported for the variable the node binds is a
+    /// `token-binding-mismatch` error. Not joined with files, which number
+    /// elements per file.
     #[serde(default)]
     pub source_map: Option<SourceMapInput>,
     /// The width in px the tsx was written for, used by `layoutRisks` where a

@@ -101,13 +101,13 @@ pub fn generate_used_devup_json(
         .iter()
         .chain(&snapshot.used_remote_variables)
         .collect::<Vec<_>>();
+    let names = super::variable_token_names(snapshot);
     let mut ids = variables
         .iter()
         .filter(|variable| {
-            usage.tokens.contains(&super::tokens::variable_token(
-                &variable.name,
-                variable.code_syntax.get("WEB").map(String::as_str),
-            ))
+            names
+                .get(&variable.id)
+                .is_some_and(|name| usage.tokens.contains(name))
         })
         .map(|variable| variable.id.clone())
         .collect::<BTreeSet<_>>();
@@ -150,7 +150,8 @@ pub fn generate_used_devup_json(
         .used_remote_variables
         .retain(|variable| ids.contains(&variable.id));
     selected.used_variable_ids = ids.into_iter().collect();
-    let mut output = super::generate_devup_json(&selected, ThemeScope::File)?;
+    let mut output =
+        super::devup_json::generate_devup_json_named(&selected, ThemeScope::File, &names)?;
     restrict_devup_json(&mut output, usage)?;
     Ok(output)
 }

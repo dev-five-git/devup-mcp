@@ -86,6 +86,11 @@ pub struct SourceMap {
     pub variable_tokens: BTreeMap<String, String>,
     #[serde(skip)]
     pub style_tokens: BTreeMap<String, String>,
+    /// `$token`s found in the code that no binding of the node they were
+    /// generated for accounts for. They are not entries; the fidelity
+    /// summary reports how many there were.
+    #[serde(skip)]
+    pub unverified_variables: Vec<UnverifiedVariableEntry>,
 }
 
 impl Serialize for SourceMap {
@@ -169,6 +174,7 @@ impl SourceMap {
             asset_css_mappings: Vec::new(),
             variable_tokens: BTreeMap::new(),
             style_tokens: BTreeMap::new(),
+            unverified_variables: Vec::new(),
         }
     }
 }
@@ -256,6 +262,14 @@ pub struct FidelityReport {
     /// `impacts`, `strict_compatible`, or the reported status.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uncovered_layout: Vec<String>,
+    /// How many `$token`s in the code failed verification against the Figma
+    /// bindings of the node they were generated for, and so were left out of
+    /// the source map. Zero when every variable mapping is proven.
+    #[serde(default)]
+    pub unverified_variable_entries: usize,
+    /// The first of them, bounded by [`MAX_REPORTED_UNCOVERED`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unverified_variables: Vec<UnverifiedVariableEntry>,
 }
 
 /// Enough to see the shape of a shortfall without turning a diagnostic into a
@@ -750,6 +764,14 @@ pub fn validate_fidelity(
         layout: FidelityCoverage::new(layout.len(), covered_layout),
         impacts,
         uncovered_layout,
+        unverified_variable_entries: output.source_map.unverified_variables.len(),
+        unverified_variables: output
+            .source_map
+            .unverified_variables
+            .iter()
+            .take(MAX_REPORTED_UNCOVERED)
+            .cloned()
+            .collect(),
     })
 }
 

@@ -289,7 +289,7 @@ expression: diagnostics
       "originalResourceId": null,
       "appliedValue": {
         "generatedSource": [
-          "      <Flex\n            alignItems=\"center\"\n            borderRadius=\"1000px\"\n            p=\"10px\"\n            pos=\"absolute\"\n            right=\"8px\"\n            top=\"8px\"\n          >\n            <Box\n              aspectRatio=\"1\"\n              bg=\"$text\"\n              boxSize=\"20px\"\n              maskImage=\"url(/icons/icons.svg)\"\n              maskPos=\"center\"\n              maskRepeat=\"no-repeat\"\n              maskSize=\"contain\"\n              transform=\"rotate(180deg)\"\n            />\n          </Flex>"
+          "      <Flex\n            alignItems=\"center\"\n            borderRadius=\"1000px\"\n            p=\"10px\"\n            pos=\"absolute\"\n            right=\"8px\"\n            top=\"8px\"\n          >\n            <Box\n              aspectRatio=\"1\"\n              bg=\"$text\"\n              boxSize=\"20px\"\n              flexShrink=\"0\"\n              maskImage=\"url(/icons/icons.svg)\"\n              maskPos=\"center\"\n              maskRepeat=\"no-repeat\"\n              maskSize=\"contain\"\n              transform=\"rotate(180deg)\"\n            />\n          </Flex>"
         ],
         "fallback": null,
         "heightPreservation": {
@@ -1140,6 +1140,43 @@ expression: diagnostics
   {
     "code": "DEVUP_CODEGEN_PROPERTY_EVIDENCE",
     "message": "Source derivation verified.",
+    "nodeId": "3879:35525",
+    "severity": "info",
+    "fidelityImpact": "none",
+    "property": "flexShrink",
+    "details": {
+      "stage": "layout",
+      "generatedProperty": "flexShrink=\"0\"",
+      "sourceFields": [
+        "layoutSizingHorizontal",
+        "layoutSizingVertical",
+        "layoutGrow",
+        "parentId",
+        "width",
+        "height"
+      ],
+      "originalValue": {
+        "height": 20,
+        "layoutSizingHorizontal": "FIXED",
+        "layoutSizingVertical": "FIXED",
+        "parentId": "3879:35522",
+        "width": 20
+      },
+      "calculation": "push_layout_props: preserve the fixed primary-axis size in the parent flex layout by disabling shrink.",
+      "context": {
+        "rootLayout": "standalone",
+        "isRenderRoot": false,
+        "parentNodeId": "3879:35522"
+      },
+      "elementIndex": 8,
+      "propertyMappingVerified": true,
+      "assetId": "3879:35525:node",
+      "evidenceLimit": "No browser or SVG/CSS composition measurement."
+    }
+  },
+  {
+    "code": "DEVUP_CODEGEN_PROPERTY_EVIDENCE",
+    "message": "Source derivation verified.",
     "nodeId": "3879:35528",
     "severity": "info",
     "fidelityImpact": "none",
@@ -1282,6 +1319,43 @@ expression: diagnostics
       "calculation": "Korean captured text uses keep-all word boundaries and break-word emergency wrapping for a token wider than its container; explicit local/theme policies are preserved.",
       "elementIndex": 12,
       "propertyMappingVerified": true,
+      "evidenceLimit": "No browser or SVG/CSS composition measurement."
+    }
+  },
+  {
+    "code": "DEVUP_CODEGEN_PROPERTY_EVIDENCE",
+    "message": "Source derivation verified.",
+    "nodeId": "3879:35530",
+    "severity": "info",
+    "fidelityImpact": "none",
+    "property": "flexShrink",
+    "details": {
+      "stage": "layout",
+      "generatedProperty": "flexShrink=\"0\"",
+      "sourceFields": [
+        "layoutSizingHorizontal",
+        "layoutSizingVertical",
+        "layoutGrow",
+        "parentId",
+        "width",
+        "height"
+      ],
+      "originalValue": {
+        "height": 16,
+        "layoutSizingHorizontal": "FIXED",
+        "layoutSizingVertical": "FIXED",
+        "parentId": "3879:35527",
+        "width": 16
+      },
+      "calculation": "push_layout_props: preserve the fixed primary-axis size in the parent flex layout by disabling shrink.",
+      "context": {
+        "rootLayout": "standalone",
+        "isRenderRoot": false,
+        "parentNodeId": "3879:35527"
+      },
+      "elementIndex": 13,
+      "propertyMappingVerified": true,
+      "assetId": "3879:35530:node",
       "evidenceLimit": "No browser or SVG/CSS composition measurement."
     }
   },
@@ -1933,6 +2007,43 @@ expression: diagnostics
     "nodeId": "3879:35541",
     "severity": "info",
     "fidelityImpact": "none",
+    "property": "flexShrink",
+    "details": {
+      "stage": "layout",
+      "generatedProperty": "flexShrink=\"0\"",
+      "sourceFields": [
+        "layoutSizingHorizontal",
+        "layoutSizingVertical",
+        "layoutGrow",
+        "parentId",
+        "width",
+        "height"
+      ],
+      "originalValue": {
+        "height": 20,
+        "layoutSizingHorizontal": "FIXED",
+        "layoutSizingVertical": "FIXED",
+        "parentId": "3879:35540",
+        "width": 20
+      },
+      "calculation": "push_layout_props: preserve the fixed primary-axis size in the parent flex layout by disabling shrink.",
+      "context": {
+        "rootLayout": "standalone",
+        "isRenderRoot": false,
+        "parentNodeId": "3879:35540"
+      },
+      "elementIndex": 28,
+      "propertyMappingVerified": true,
+      "assetId": "3879:35541:node",
+      "evidenceLimit": "No browser or SVG/CSS composition measurement."
+    }
+  },
+  {
+    "code": "DEVUP_CODEGEN_PROPERTY_EVIDENCE",
+    "message": "Source derivation verified.",
+    "nodeId": "3879:35541",
+    "severity": "info",
+    "fidelityImpact": "none",
     "property": "maskPos",
     "details": {
       "stage": "style",
@@ -2171,6 +2282,43 @@ expression: diagnostics
         "parentNodeId": "I3879:35545;1690:32948",
         "parentName": "Frame 1321315263",
         "parentType": "FRAME"
+      },
+      "elementIndex": 34,
+      "propertyMappingVerified": true,
+      "assetId": "I3879:35545;1690:32934:node",
+      "evidenceLimit": "No browser or SVG/CSS composition measurement."
+    }
+  },
+  {
+    "code": "DEVUP_CODEGEN_PROPERTY_EVIDENCE",
+    "message": "Source derivation verified.",
+    "nodeId": "I3879:35545;1690:32934",
+    "severity": "info",
+    "fidelityImpact": "none",
+    "property": "flexShrink",
+    "details": {
+      "stage": "layout",
+      "generatedProperty": "flexShrink=\"0\"",
+      "sourceFields": [
+        "layoutSizingHorizontal",
+        "layoutSizingVertical",
+        "layoutGrow",
+        "parentId",
+        "width",
+        "height"
+      ],
+      "originalValue": {
+        "height": 16,
+        "layoutSizingHorizontal": "FIXED",
+        "layoutSizingVertical": "FIXED",
+        "parentId": "I3879:35545;1690:32948",
+        "width": 16
+      },
+      "calculation": "push_layout_props: preserve the fixed primary-axis size in the parent flex layout by disabling shrink.",
+      "context": {
+        "rootLayout": "standalone",
+        "isRenderRoot": false,
+        "parentNodeId": "I3879:35545;1690:32948"
       },
       "elementIndex": 34,
       "propertyMappingVerified": true,
@@ -2461,6 +2609,43 @@ expression: diagnostics
   {
     "code": "DEVUP_CODEGEN_PROPERTY_EVIDENCE",
     "message": "Source derivation verified.",
+    "nodeId": "I3879:35549;1690:32934",
+    "severity": "info",
+    "fidelityImpact": "none",
+    "property": "flexShrink",
+    "details": {
+      "stage": "layout",
+      "generatedProperty": "flexShrink=\"0\"",
+      "sourceFields": [
+        "layoutSizingHorizontal",
+        "layoutSizingVertical",
+        "layoutGrow",
+        "parentId",
+        "width",
+        "height"
+      ],
+      "originalValue": {
+        "height": 16,
+        "layoutSizingHorizontal": "FIXED",
+        "layoutSizingVertical": "FIXED",
+        "parentId": "I3879:35549;1690:32948",
+        "width": 16
+      },
+      "calculation": "push_layout_props: preserve the fixed primary-axis size in the parent flex layout by disabling shrink.",
+      "context": {
+        "rootLayout": "standalone",
+        "isRenderRoot": false,
+        "parentNodeId": "I3879:35549;1690:32948"
+      },
+      "elementIndex": 42,
+      "propertyMappingVerified": true,
+      "assetId": "I3879:35549;1690:32934:node",
+      "evidenceLimit": "No browser or SVG/CSS composition measurement."
+    }
+  },
+  {
+    "code": "DEVUP_CODEGEN_PROPERTY_EVIDENCE",
+    "message": "Source derivation verified.",
     "nodeId": "I3879:35549;1690:32947",
     "severity": "info",
     "fidelityImpact": "none",
@@ -2731,6 +2916,43 @@ expression: diagnostics
         "parentNodeId": "I3879:35553;1690:32948",
         "parentName": "Frame 1321315263",
         "parentType": "FRAME"
+      },
+      "elementIndex": 52,
+      "propertyMappingVerified": true,
+      "assetId": "I3879:35553;1690:32934:node",
+      "evidenceLimit": "No browser or SVG/CSS composition measurement."
+    }
+  },
+  {
+    "code": "DEVUP_CODEGEN_PROPERTY_EVIDENCE",
+    "message": "Source derivation verified.",
+    "nodeId": "I3879:35553;1690:32934",
+    "severity": "info",
+    "fidelityImpact": "none",
+    "property": "flexShrink",
+    "details": {
+      "stage": "layout",
+      "generatedProperty": "flexShrink=\"0\"",
+      "sourceFields": [
+        "layoutSizingHorizontal",
+        "layoutSizingVertical",
+        "layoutGrow",
+        "parentId",
+        "width",
+        "height"
+      ],
+      "originalValue": {
+        "height": 16,
+        "layoutSizingHorizontal": "FIXED",
+        "layoutSizingVertical": "FIXED",
+        "parentId": "I3879:35553;1690:32948",
+        "width": 16
+      },
+      "calculation": "push_layout_props: preserve the fixed primary-axis size in the parent flex layout by disabling shrink.",
+      "context": {
+        "rootLayout": "standalone",
+        "isRenderRoot": false,
+        "parentNodeId": "I3879:35553;1690:32948"
       },
       "elementIndex": 52,
       "propertyMappingVerified": true,
@@ -3209,6 +3431,43 @@ expression: diagnostics
   {
     "code": "DEVUP_CODEGEN_PROPERTY_EVIDENCE",
     "message": "Source derivation verified.",
+    "nodeId": "I3879:35557;1690:32934",
+    "severity": "info",
+    "fidelityImpact": "none",
+    "property": "flexShrink",
+    "details": {
+      "stage": "layout",
+      "generatedProperty": "flexShrink=\"0\"",
+      "sourceFields": [
+        "layoutSizingHorizontal",
+        "layoutSizingVertical",
+        "layoutGrow",
+        "parentId",
+        "width",
+        "height"
+      ],
+      "originalValue": {
+        "height": 16,
+        "layoutSizingHorizontal": "FIXED",
+        "layoutSizingVertical": "FIXED",
+        "parentId": "I3879:35557;1690:32948",
+        "width": 16
+      },
+      "calculation": "push_layout_props: preserve the fixed primary-axis size in the parent flex layout by disabling shrink.",
+      "context": {
+        "rootLayout": "standalone",
+        "isRenderRoot": false,
+        "parentNodeId": "I3879:35557;1690:32948"
+      },
+      "elementIndex": 70,
+      "propertyMappingVerified": true,
+      "assetId": "I3879:35557;1690:32934:node",
+      "evidenceLimit": "No browser or SVG/CSS composition measurement."
+    }
+  },
+  {
+    "code": "DEVUP_CODEGEN_PROPERTY_EVIDENCE",
+    "message": "Source derivation verified.",
     "nodeId": "I3879:35557;1690:32947",
     "severity": "info",
     "fidelityImpact": "none",
@@ -3479,6 +3738,43 @@ expression: diagnostics
         "parentNodeId": "I3879:35561;1690:32948",
         "parentName": "Frame 1321315263",
         "parentType": "FRAME"
+      },
+      "elementIndex": 86,
+      "propertyMappingVerified": true,
+      "assetId": "I3879:35561;1690:32934:node",
+      "evidenceLimit": "No browser or SVG/CSS composition measurement."
+    }
+  },
+  {
+    "code": "DEVUP_CODEGEN_PROPERTY_EVIDENCE",
+    "message": "Source derivation verified.",
+    "nodeId": "I3879:35561;1690:32934",
+    "severity": "info",
+    "fidelityImpact": "none",
+    "property": "flexShrink",
+    "details": {
+      "stage": "layout",
+      "generatedProperty": "flexShrink=\"0\"",
+      "sourceFields": [
+        "layoutSizingHorizontal",
+        "layoutSizingVertical",
+        "layoutGrow",
+        "parentId",
+        "width",
+        "height"
+      ],
+      "originalValue": {
+        "height": 16,
+        "layoutSizingHorizontal": "FIXED",
+        "layoutSizingVertical": "FIXED",
+        "parentId": "I3879:35561;1690:32948",
+        "width": 16
+      },
+      "calculation": "push_layout_props: preserve the fixed primary-axis size in the parent flex layout by disabling shrink.",
+      "context": {
+        "rootLayout": "standalone",
+        "isRenderRoot": false,
+        "parentNodeId": "I3879:35561;1690:32948"
       },
       "elementIndex": 86,
       "propertyMappingVerified": true,

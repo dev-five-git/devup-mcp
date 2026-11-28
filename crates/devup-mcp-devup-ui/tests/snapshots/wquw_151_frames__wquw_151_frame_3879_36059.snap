@@ -27,6 +27,7 @@ export function Wquw151Frame387936059() {
             aspectRatio="1"
             bg="$caption"
             boxSize="32px"
+            flexShrink="0"
             maskImage="url(/icons/icons.svg)"
             maskPos="center"
             maskRepeat="no-repeat"
@@ -40,6 +41,7 @@ export function Wquw151Frame387936059() {
               aspectRatio="1"
               bg="$captionLight"
               boxSize="20px"
+              flexShrink="0"
               maskImage="url(/icons/arrow-7134700-1.svg)"
               maskPos="center"
               maskRepeat="no-repeat"
@@ -96,6 +98,7 @@ export function Wquw151Frame387936059() {
             aspectRatio="1"
             bg="$secondary"
             boxSize="16px"
+            flexShrink="0"
             maskImage="url(/icons/information-button-1176-1.svg)"
             maskPos="center"
             maskRepeat="no-repeat"
@@ -152,6 +155,7 @@ export function Wquw151Frame387936059() {
               aspectRatio="1"
               boxShadow="0 4px 32px 0 #46608740"
               boxSize="60px"
+              flexShrink="0"
               src="/icons/a-story-f-record-recording-image.svg"
             />
           </Center>
@@ -174,6 +178,7 @@ export function Wquw151Frame387936059() {
               aspectRatio="1"
               boxShadow="0 4px 32px 0 #46608740"
               boxSize="80px"
+              flexShrink="0"
               src="/icons/a-story-f-record-recording-image.svg"
             />
           </Center>
@@ -196,6 +201,7 @@ export function Wquw151Frame387936059() {
               aspectRatio="1"
               boxShadow="0 4px 32px 0 #46608740"
               boxSize="60px"
+              flexShrink="0"
               src="/icons/a-story-f-record-recording-image.svg"
             />
           </Center>

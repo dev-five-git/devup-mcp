@@ -67,7 +67,13 @@ export function Wquw151Frame387935569() {
             >
               담담체
             </Text>
-            <Image alt="write" aspectRatio="1" boxSize="20px" src="/icons/write.svg" />
+            <Image
+              alt="write"
+              aspectRatio="1"
+              boxSize="20px"
+              flexShrink="0"
+              src="/icons/write.svg"
+            />
           </Center>
           <VStack
             bg="$gray100"
@@ -172,6 +178,7 @@ export function Wquw151Frame387935569() {
                 aspectRatio="1"
                 bg="$caption"
                 boxSize="16px"
+                flexShrink="0"
                 maskImage="url(/icons/icons.svg)"
                 maskPos="center"
                 maskRepeat="no-repeat"
@@ -287,6 +294,7 @@ export function Wquw151Frame387935569() {
               aspectRatio="1"
               bg="$text"
               boxSize="20px"
+              flexShrink="0"
               maskImage="url(/icons/icons.svg)"
               maskPos="center"
               maskRepeat="no-repeat"
@@ -320,7 +328,13 @@ export function Wquw151Frame387935569() {
               제목
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"
@@ -378,7 +392,13 @@ export function Wquw151Frame387935569() {
               1단락
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"
@@ -436,7 +456,13 @@ export function Wquw151Frame387935569() {
               2단락
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"
@@ -502,7 +528,13 @@ export function Wquw151Frame387935569() {
               3단락
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"
@@ -560,7 +592,13 @@ export function Wquw151Frame387935569() {
               4단락
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"
@@ -707,6 +745,7 @@ export function Wquw151Frame387935569() {
                   aspectRatio="1"
                   bg="$text"
                   boxSize="24px"
+                  flexShrink="0"
                   maskImage="url(/icons/icons.svg)"
                   maskPos="center"
                   maskRepeat="no-repeat"
@@ -721,6 +760,7 @@ export function Wquw151Frame387935569() {
                 bg="$primary"
                 borderRadius="8px"
                 boxSize="26px"
+                flexShrink="0"
                 maskImage="url(/icons/checkbox.svg)"
                 maskPos="center"
                 maskRepeat="no-repeat"
@@ -761,6 +801,7 @@ export function Wquw151Frame387935569() {
                 bg="$gray200"
                 borderRadius="8px"
                 boxSize="26px"
+                flexShrink="0"
                 maskImage="url(/icons/checkbox.svg)"
                 maskPos="center"
                 maskRepeat="no-repeat"
@@ -801,6 +842,7 @@ export function Wquw151Frame387935569() {
                 bg="$gray200"
                 borderRadius="8px"
                 boxSize="26px"
+                flexShrink="0"
                 maskImage="url(/icons/checkbox.svg)"
                 maskPos="center"
                 maskRepeat="no-repeat"
@@ -877,6 +919,7 @@ export function Wquw151Frame387935569() {
               bg="$primary"
               borderRadius="8px"
               boxSize="26px"
+              flexShrink="0"
               maskImage="url(/icons/checkbox.svg)"
               maskPos="center"
               maskRepeat="no-repeat"
@@ -917,6 +960,7 @@ export function Wquw151Frame387935569() {
               bg="$gray200"
               borderRadius="8px"
               boxSize="26px"
+              flexShrink="0"
               maskImage="url(/icons/checkbox.svg)"
               maskPos="center"
               maskRepeat="no-repeat"

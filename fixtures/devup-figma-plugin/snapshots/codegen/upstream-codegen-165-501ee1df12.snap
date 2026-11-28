@@ -6,7 +6,7 @@ expression: actual
 "export function Component1() {
   return (
     <VStack bg="$background" borderRadius="30px" gap="20px" p="40px">
-      <Image alt="puzzle-piece" boxSize="64px" src="/icons/puzzle-piece.svg" />
+      <Image alt="puzzle-piece" boxSize="64px" flexShrink="0" src="/icons/puzzle-piece.svg" />
       <Text
         color="$text"
         fontFamily="Pretendard"

@@ -27,6 +27,7 @@ expression: actual
         <Image
           alt=""
           aspectRatio="1280 / 500"
+          flexShrink="0"
           h="500px"
           minH="0"
           minW="0"

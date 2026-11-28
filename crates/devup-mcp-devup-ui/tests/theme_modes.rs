@@ -103,7 +103,10 @@ fn used_only_drops_unused_modes_and_missing_only_preserves_existing_values() {
 }
 
 #[test]
-fn incompatible_same_meaning_tokens_report_conflict() {
+fn incompatible_same_meaning_tokens_get_their_own_names() {
+    // A library's `background` used to overwrite or conflict with the file's
+    // own. The file's keeps the name; the library's is qualified by its
+    // collection, and each theme holds both colours.
     let mut snapshot = incident();
     snapshot.used_variable_ids.push("sds-icon".into());
     snapshot.used_remote_variables[0].name = "background".into();
@@ -111,11 +114,12 @@ fn incompatible_same_meaning_tokens_report_conflict() {
         .values_by_mode
         .insert("sd".into(), json!({"r":1,"g":0,"b":0}));
     let output = generate_devup_json(&snapshot, ThemeScope::File).unwrap();
-    assert!(
-        output
-            .conflicts
-            .iter()
-            .any(|conflict| conflict.mode == "dark" && conflict.token == "background")
+    assert!(output.conflicts.is_empty(), "{:?}", output.conflicts);
+    let theme: Value = serde_json::from_str(&output.json).unwrap();
+    assert_eq!(theme["theme"]["colors"]["dark"]["background"], "#000000");
+    assert_eq!(
+        theme["theme"]["colors"]["dark"]["simpleDesignSystemBackground"],
+        "#ff0000"
     );
 }
 

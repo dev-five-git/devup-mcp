@@ -439,19 +439,22 @@ async fn converts_figma_variables_to_structured_devup_json() -> anyhow::Result<(
     )
     .await?;
 
-    assert_eq!(result["status"], "partial");
+    // Two variables declare the same WEB syntax with different colours. One
+    // name cannot hold both, so each gets its own instead of one winning.
+    assert_eq!(result["status"], "complete");
     assert_eq!(result["quality"]["acquisition"], "complete");
     assert_eq!(result["quality"]["projection"], "not-requested");
-    assert_eq!(result["quality"]["theme"], "conflicted");
-    assert!(
-        result["devupJson"]
-            .as_str()
-            .unwrap()
-            .contains("\"primary\"")
-    );
+    assert_eq!(result["quality"]["theme"], "complete");
+    let devup_json = result["devupJson"].as_str().unwrap();
+    assert!(devup_json.contains("\"colorPrimary\""), "{devup_json}");
+    assert!(devup_json.contains("\"colorPrimaryAlt\""), "{devup_json}");
+    assert!(!devup_json.contains("\"primary\""), "{devup_json}");
     assert_eq!(result["completeness"], "used-tokens");
-    assert_eq!(result["conflicts"][0]["token"], "primary");
-    assert_eq!(result["conflicts"][0]["winnerVariableId"], "v");
+    assert!(
+        result["conflicts"].as_array().is_none_or(Vec::is_empty),
+        "{}",
+        result["conflicts"]
+    );
     assert_eq!(result["unresolvedVariables"], json!([]));
     assert_eq!(
         std::fs::read_to_string(&output_path)?,

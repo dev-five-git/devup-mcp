@@ -36,6 +36,7 @@ expression: actual
           <Box
             aspectRatio="1.91"
             bg="#B1874F"
+            flexShrink="0"
             h="52px"
             maskImage="url(/icons/path1208.svg)"
             maskPos="center"
@@ -125,6 +126,7 @@ expression: actual
               aspectRatio="1"
               borderRadius="4px"
               boxSize="32px"
+              flexShrink="0"
               src="/icons/instagram-15713420-1.svg"
             />
             <Image
@@ -132,6 +134,7 @@ expression: actual
               aspectRatio="1"
               borderRadius="4px"
               boxSize="32px"
+              flexShrink="0"
               src="/icons/facebook-1384053-1.svg"
             />
             <Box

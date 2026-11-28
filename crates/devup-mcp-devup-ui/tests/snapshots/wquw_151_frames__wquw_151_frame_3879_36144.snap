@@ -72,6 +72,7 @@ export function Wquw151Frame387936144() {
                 aspectRatio="1"
                 bg="$caption"
                 boxSize="16px"
+                flexShrink="0"
                 maskImage="url(/icons/icons.svg)"
                 maskPos="center"
                 maskRepeat="no-repeat"
@@ -187,6 +188,7 @@ export function Wquw151Frame387936144() {
               aspectRatio="1"
               bg="$text"
               boxSize="20px"
+              flexShrink="0"
               maskImage="url(/icons/icons.svg)"
               maskPos="center"
               maskRepeat="no-repeat"
@@ -220,7 +222,13 @@ export function Wquw151Frame387936144() {
               제목
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"
@@ -278,7 +286,13 @@ export function Wquw151Frame387936144() {
               1단락
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"
@@ -336,7 +350,13 @@ export function Wquw151Frame387936144() {
               2단락
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"
@@ -402,7 +422,13 @@ export function Wquw151Frame387936144() {
               3단락
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"
@@ -460,7 +486,13 @@ export function Wquw151Frame387936144() {
               4단락
             </Text>
             <Flex alignItems="center" gap="6px">
-              <Image alt="write" aspectRatio="1" boxSize="16px" src="/icons/write.svg" />
+              <Image
+                alt="write"
+                aspectRatio="1"
+                boxSize="16px"
+                flexShrink="0"
+                src="/icons/write.svg"
+              />
               <Text
                 color="$textLight"
                 fontSize="14px"

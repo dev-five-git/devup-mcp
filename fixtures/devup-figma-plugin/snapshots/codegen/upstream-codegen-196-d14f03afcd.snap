@@ -17,6 +17,7 @@ expression: actual
       />
       <Box
         bg="#C42222"
+        flexShrink="0"
         h="15.02px"
         maskImage="url(/icons/recommend-vector.svg)"
         maskPos="center"

@@ -873,8 +873,7 @@ expression: output.source_map
       "generatedProperty": "bg=\"$caption\"",
       "nodeId": "3879:35530",
       "property": "fills",
-      "variableId": "VariableID:1:1009",
-      "resolution": "variable-token",
+      "resolution": "raw-fallback",
       "elementIndex": 13
     },
     {
@@ -1039,8 +1038,7 @@ expression: output.source_map
       "generatedProperty": "bg=\"$captionLight\"",
       "nodeId": "3879:35534",
       "property": "fills",
-      "variableId": "VariableID:63:2093",
-      "resolution": "variable-token",
+      "resolution": "raw-fallback",
       "elementIndex": 16
     },
     {
@@ -1669,8 +1667,7 @@ expression: output.source_map
       "generatedProperty": "bg=\"$text\"",
       "nodeId": "3879:35541",
       "property": "fills",
-      "variableId": "VariableID:1:998",
-      "resolution": "variable-token",
+      "resolution": "raw-fallback",
       "elementIndex": 28
     },
     {
