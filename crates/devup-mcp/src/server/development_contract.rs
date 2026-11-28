@@ -30,6 +30,10 @@ pub(super) const REQUIREMENTS: &[&str] = &[
     "default-entrance-and-transition-motion",
     "devup-ui-static-keyframes-motion",
     "one-shot-reveals-without-ssr-flash",
+    "motion-request-first",
+    "sequential-no-overlap",
+    "disclosure-height-and-focus",
+    "emphasis-reduced-motion",
     "canonical-semantic-assets",
     "landing-detail-api-db-single-source",
     "user-approved-plan-before-implementation",
@@ -44,6 +48,7 @@ pub(super) const COMPLETION_EVIDENCE: &[&str] = &[
     "animation-start-middle-end-frames",
     "motion-trigger-reentry-history-and-image-failure",
     "stagger-total-and-progress-sync-timing",
+    "mid-sequence-motion",
     "changed-empty-and-failing-api",
     "all-public-assets-and-persisted-url-references",
 ];
@@ -51,7 +56,7 @@ pub(super) const COMPLETION_EVIDENCE: &[&str] = &[
 pub(super) fn attach(result: &mut Value) {
     if !result.is_object() { return; }
     result["developmentContract"] = json!({
-        "version": 6,
+        "version": 7,
         "guide": "devup://guide/usage#behavior-and-data-contracts",
         "alwaysApplies": true,
         "requirements": REQUIREMENTS,
@@ -69,7 +74,7 @@ mod tests {
         attach(&mut result);
         assert_eq!(result["developmentContract"]["alwaysApplies"], true);
         assert_eq!(result["developmentContract"]["staticExportProvesApplicationBehavior"], false);
-        assert_eq!(result["developmentContract"]["version"], 6);
+        assert_eq!(result["developmentContract"]["version"], 7);
         let requirements = result["developmentContract"]["requirements"].as_array().unwrap();
         for required in ["route-owned-page-body", "devup-api-only", "stop-affected-api-gaps", "paired-e2e-and-native-figma-visuals"] {
             assert!(requirements.contains(&json!(required)));
@@ -90,6 +95,13 @@ yourself", "carries no offer", super::super::skills::RETRO_OFFER_FIELD] {
             "default-entrance-and-transition-motion",
             "devup-ui-static-keyframes-motion",
             "one-shot-reveals-without-ssr-flash",
+            // The request decides the motion: what moves, in what unit,
+            // order and direction, and how disclosures and emphasis behave.
+            // Identifiers are short: they ride in every export reply.
+            "motion-request-first",
+            "sequential-no-overlap",
+            "disclosure-height-and-focus",
+            "emphasis-reduced-motion",
         ] {
             assert!(requirements.contains(&json!(required)), "{required}");
         }
@@ -99,12 +111,18 @@ yourself", "carries no offer", super::super::skills::RETRO_OFFER_FIELD] {
             "animation-start-middle-end-frames",
             "motion-trigger-reentry-history-and-image-failure",
             "stagger-total-and-progress-sync-timing",
+            "mid-sequence-motion",
         ] {
             assert!(evidence.contains(&json!(required)), "{required}");
         }
         for (document, terms) in [
             (RULES, &["without being asked", "plays once", "opacity: 0", "prefers-reduced-motion", "back/forward", "failed images", "keyframes", "animationTimeline"][..]),
-            (MOTION_RULES, &["user stated", "keyframes", "animationTimeline=\"view()\"", "animationRange", "animationFillMode", "_motionReduce", "_focusWithin", "IntersectionObserver", "data-reveal", "framer-motion", "stagger", "background", "Progress line", "hydration", "JavaScript disabled", "focus", "start, a middle and the end", "Trigger timing", "Fast scroll", "back/forward", "block one", "unverified"][..]),
+            (MOTION_RULES, &["user stated", "keyframes", "animationTimeline=\"view()\"", "animationRange", "animationFillMode", "_motionReduce", "_focusWithin", "IntersectionObserver", "data-reveal", "framer-motion", "stagger", "background", "Progress line", "hydration", "JavaScript disabled", "focus", "start, a middle and the end", "Trigger timing", "Fast scroll", "back/forward", "block one", "unverified",
+                // The request-shaped rules.
+                "Request-specific instructions", "finishes before the next", "data-reveal-sequence", "numbered list", "same row", "actually laid out",
+                "reaches each number", "content height", "interrupted", "inert", "form values", "once per visit",
+                "new visit", "bfcache", "emphasis", "returns to its resting state", "switched on while", "Record before implementing",
+                "reduced-motion-toggle", "sequence", "disclosure", "combined", "Order and direction"][..]),
         ] {
             for term in terms {
                 assert!(document.contains(term), "missing motion policy: {term}");
@@ -144,6 +162,6 @@ yourself", "carries no offer", super::super::skills::RETRO_OFFER_FIELD] {
         unique.sort();
         unique.dedup();
         assert_eq!(unique.len(), REQUIREMENTS.len() + COMPLETION_EVIDENCE.len());
-        assert_eq!((REQUIREMENTS.len(), COMPLETION_EVIDENCE.len()), (23, 8));
+        assert_eq!((REQUIREMENTS.len(), COMPLETION_EVIDENCE.len()), (27, 9));
     }
 }

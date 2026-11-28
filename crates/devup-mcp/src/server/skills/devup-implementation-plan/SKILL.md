@@ -686,3 +686,16 @@ Apply `developmentContract` and `behaviorPlan` on every export. Read the bundled
 persistent server layouts, state/colour semantics, motion, all public assets and
 DB-to-API-to-UI verification. Inferred motion is an implementation requirement,
 not a claim that static generated markup is already interactive.
+
+Motion the request describes is recorded before it is implemented - target,
+unit, order, direction, trigger and timing, from the request's own words - and
+the request wins over every default (`devfive-frontend/references/animation.md`,
+section 0). "Sequentially" means each unit finishes before the next starts;
+dropdowns and accordions follow their content height, survive interruption and
+leave no focus or space while closed; a page entrance plays once per visit;
+emphasis loops are separate from the entrance and stop under reduced motion,
+also when it is switched on mid-use. Write the `devup_runtime_audit` motion
+checks from that record (`sequence`, `unit`, `order`, `direction`,
+`reduced-motion-toggle`, `kind: "disclosure"`) and run them again on the
+combined result when shared motion code and page changes land in separate
+pull requests.

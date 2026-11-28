@@ -237,14 +237,22 @@ export function mountMotion(root: ParentNode, bindings: MotionBinding[]) {
     if (!(event.target instanceof Element)) return;
     for (let node = event.target.closest<HTMLElement>(`[${state}]`); node; node = node.parentElement?.closest<HTMLElement>(`[${state}]`) ?? null) settle(node, 'shown');
   };
+  // Reduced motion switched on while the page is open: every marked group is
+  // shown in place at once, whether it was waiting or mid-entrance. A rule
+  // read only at attach time would leave a running entrance to finish.
+  const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+  const stillness = () => {
+    if (!motionQuery.matches || !reveals.some(binding => binding.respectReducedMotion !== false)) return;
+    root.querySelectorAll<HTMLElement>(`[${state}]`).forEach(node => settle(node, 'shown'));
+  };
   const mutations = new MutationObserver(refresh);
   const cleanup = () => {
-    mutations.disconnect(); revealObserver.disconnect(); root.removeEventListener('focusin', focus);
+    mutations.disconnect(); revealObserver.disconnect(); root.removeEventListener('focusin', focus); motionQuery.removeEventListener('change', stillness);
     [...active.values()].reverse().forEach(entry => entry.cleanup()); active.clear();
     // Nothing stays hidden once the marker is gone.
     pending.forEach(node => node.removeAttribute(state)); pending.clear();
   };
-  try { refresh(); mutations.observe(root, { childList: true, subtree: true }); root.addEventListener('focusin', focus); }
+  try { refresh(); mutations.observe(root, { childList: true, subtree: true }); root.addEventListener('focusin', focus); motionQuery.addEventListener('change', stillness); }
   catch (error) { cleanup(); throw error; }
   return cleanup;
 }

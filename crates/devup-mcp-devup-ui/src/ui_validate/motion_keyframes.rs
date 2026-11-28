@@ -15,6 +15,8 @@ use oxc_span::Span;
 pub(super) struct Frames {
     hides: bool,
     moves: bool,
+    /// Every frame only rotates: a loading spinner, not an emphasis.
+    spins: bool,
 }
 
 /// `keyframes({ from: {…}, to: {…} })`, also as `Devup.keyframes(…)`.
@@ -41,7 +43,29 @@ fn frames(object: &ObjectExpression<'_>) -> Frames {
         hides: property(first, "opacity").is_some_and(is_zero)
             || matches!(property(first, "visibility"), Some(Expression::StringLiteral(text)) if text.value == "hidden"),
         moves: ["transform", "translate", "scale"].iter().any(|key| property(first, key).is_some()),
+        spins: only_rotates(object),
     }
+}
+
+fn only_rotates(object: &ObjectExpression<'_>) -> bool {
+    let mut any = false;
+    for item in &object.properties {
+        let ObjectPropertyKind::ObjectProperty(frame) = item else { return false };
+        let Expression::ObjectExpression(style) = frame.value.get_inner_expression() else { return false };
+        for item in &style.properties {
+            let ObjectPropertyKind::ObjectProperty(entry) = item else { return false };
+            let rotates = match (entry.key.static_name().as_deref(), literal_text(entry.value.get_inner_expression())) {
+                (Some("rotate"), _) => true,
+                (Some("transform"), Some(text)) => text.split(')').map(str::trim).filter(|part| !part.is_empty()).all(|part| part.starts_with("rotate")),
+                _ => false,
+            };
+            if !rotates {
+                return false;
+            }
+            any = true;
+        }
+    }
+    any
 }
 
 /// `const rise = keyframes({…})` declarations of this file, by name.
@@ -148,7 +172,40 @@ impl<'b, 'a> Bag<'b, 'a> {
         BACKGROUND_PROPS.iter().any(|name| self.entry(name).is_some())
     }
 
-    fn loops(&self) -> bool {
+    /// Whether the bag names an animation (`animationName`/`animation`).
+    pub(super) fn declares_animation(&self) -> bool {
+        self.entry("animationName").is_some() || self.entry("animation").is_some()
+    }
+
+    /// The span of an animation of this file's keyframes that repeats
+    /// forever (an emphasis or a pulse), if any. A spinner, which only
+    /// rotates, and keyframes declared elsewhere are not counted.
+    pub(super) fn loop_span(&self, declared: &Declared) -> Option<Span> {
+        if !self.loops() {
+            return None;
+        }
+        let frames = ["animationName", "animation"].iter().find_map(|key| declared.referenced(self.entry(key)?.expression?))?;
+        if frames.spins {
+            return None;
+        }
+        self.entry("animationIterationCount").or_else(|| self.entry("animation")).map(|entry| entry.span)
+    }
+
+    /// How long one item's animation or transition runs, in seconds: the
+    /// longhand, else the first duration token of the `animation` shorthand.
+    pub(super) fn duration_seconds(&self) -> Option<f64> {
+        if let Some(text) = self.text("animationDuration").or_else(|| self.text("transitionDuration")) {
+            return duration(text);
+        }
+        let shorthand = match self.entry("animation")?.expression? {
+            Expression::StringLiteral(text) => text.value.to_string(),
+            Expression::TemplateLiteral(template) => template.quasis.iter().map(|quasi| quasi.value.raw.as_str()).collect::<Vec<_>>().join(" "),
+            _ => return None,
+        };
+        shorthand.split_whitespace().find_map(duration)
+    }
+
+    pub(super) fn loops(&self) -> bool {
         let shorthand = self.entry("animation").and_then(|entry| entry.expression).is_some_and(|expression| match expression {
             Expression::TemplateLiteral(template) => template.quasis.iter().any(|quasi| quasi.value.raw.contains("infinite")),
             Expression::StringLiteral(text) => text.value.contains("infinite"),

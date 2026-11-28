@@ -202,12 +202,12 @@ async fn export_context_summarizes_a_large_project_under_fifteen_kib() -> anyhow
     let contract = &result["developmentContract"];
     assert_eq!(
         contract["requirements"].as_array().map(Vec::len),
-        Some(23),
+        Some(27),
         "{contract}"
     );
     assert_eq!(
         contract["completionEvidence"].as_array().map(Vec::len),
-        Some(8),
+        Some(9),
         "{contract}"
     );
     for restored in [
