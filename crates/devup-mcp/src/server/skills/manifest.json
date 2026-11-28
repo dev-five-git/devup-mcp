@@ -99,8 +99,8 @@
       "documents": [
         {
           "path": "SKILL.md",
-          "bytes": 49585,
-          "sha256": "5dc245ee16bb990cddbc19a9a7c6639ba657505f80050305d39e9ed54d24e6bb"
+          "bytes": 53236,
+          "sha256": "caa467af85d446f81412e29537eda9041cd5416512c63c210479182e055f61a9"
         }
       ],
       "sourceUrl": "https://github.com/dev-five-git/devup-mcp/blob/HEAD/crates/devup-mcp/src/server/skills/devup-implementation-plan",
