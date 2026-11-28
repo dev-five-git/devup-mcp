@@ -1,7 +1,0 @@
-{
-  "changes": {
-    "Cargo.toml": "Minor"
-  },
-  "note": "Encode request-shaped UI motion criteria: sequential entrances, units, order and direction, disclosures, once-per-visit entrances, emphasis loops and reduced motion switched on mid-use, as guide rules, contract identifiers, ui_validate rules and runtime audit checks",
-  "date": "2026-11-28T15:33:47.462000Z"
-}
