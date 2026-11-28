@@ -16,6 +16,77 @@ or for what CSS cannot express (gesture-driven or physics motion, exit
 animations of unmounting elements, shared-layout transitions); say so when you
 do.
 
+## 0. Read the request first
+
+Request-specific instructions override every default in this guide. Where a
+request describes motion, the rules below say what its words mean; where it
+says nothing, sections 1-3 apply.
+
+**Record before implementing.** For each motion, write down from the
+request's own wording: the target (what moves), the unit (what moves at
+once), the order, the direction of movement, the trigger (load, scroll into
+view, click, after another motion) and the timing (duration, wait, repeat).
+Put the record in the plan or the PR description; the runtime audit checks
+are written from it (section 4).
+
+**Sequential means one unit after another.** If steps 1-4 "appear
+sequentially", step 1 finishes entering, then step 2 starts, and so on: each
+unit finishes before the next starts. Do not move the parent container as a
+whole, and do not only offset start times so that several entrances overlap.
+If the whole sequence runs long, shorten each unit's duration and the wait
+between units instead. Overlapping entrances are used only when the request
+asks for them. Mark such a group `data-reveal-sequence="sequential"`
+(`<RevealGroup sequence="sequential">`) and give each item a delay of
+`index * (duration + gap)`; `devup_ui_validate` reads the marker.
+
+**The unit comes from the wording.** "Card by card" moves one card at a
+time, "row by row" one row at a time, "section by section" one section at a
+time. "Sequentially" with no unit means one step at a time for a
+numbered list and one card at a time for side-by-side cards. A card's background,
+image, icon and text move together as one card. In a row-by-row entrance the
+cards of the same row move together and the next row starts when that row
+has finished; on a responsive page the rows are the rows actually laid out
+at the current width (two rows of two on mobile can be one row of four on
+desktop), so give each card its row index at that width, not its list
+index. "Title, then cards one by one, then the steps" plays title, card 1,
+card 2, card 3, then the steps.
+
+**Order and direction are separate.** "Moves from right to left" means each
+element starts to the right and travels left; "the right card first" means
+the right card plays first. When both are given, keep both. When each row is
+given its own direction, keep the direction per row. A progress line linked
+to cards keeps the stated condition: "the line is drawn, then the numbers
+appear" means the numbers start one after another only once the line has
+finished; "a card appears when the line reaches each number" means the
+moment the drawn end of the line, as rendered, reaches each number.
+
+**Dropdowns and accordions.** Open and close to the content height, and let
+the content below follow the change. A toggle interrupted part-way (closed
+while opening, reopened while closing) continues from the current height,
+never jumping to an end. A collapsed panel leaves no empty space and takes no
+keyboard focus (`inert` while closed, or `visibility: hidden` once the close
+has finished). Keep a panel that holds a form mounted, so form values survive
+closing and reopening. Animate `grid-template-rows` from `0fr` to `1fr` (with
+an inner `overflow: hidden` wrapper), or `height` to the measured content
+height; never a fixed `max-height` guess.
+
+**A page entrance plays once per visit.** Leaving by a link and coming back,
+a back/forward restore (including the bfcache) and a reload each start a
+new visit. Within one visit, scrolling a block out of view and back does not
+replay it. Content that has been shown must not vanish just before its
+animation starts, and the page stays readable when the script is slow or
+fails (section 3).
+
+**Entrance and repeating emphasis are separate motions.** "Appear, then
+repeat 1-2-3-4" plays the entrance sequence once and then cycles the
+emphasis one item at a time. When an emphasis ends, the element
+returns to its resting state. Emphasising a circle or a border keeps the base design
+and moves only the emphasised part. When reduced motion is on, or is
+switched on while the page is in use, running effects and loops stop and
+the content is usable at once: use a `prefers-reduced-motion` media rule
+(`_motionReduce`), which applies the moment the preference changes, not a
+value read once at load.
+
 ## 1. Survey the page, then propose by role
 
 Walk the page's sections and repeated content before writing any motion.
@@ -25,7 +96,7 @@ Choose by what a block is for, not by what can be animated:
 |-------|---------|
 | First viewport (hero, page title) | No scroll reveal. It is visible on load; at most one short settle that never starts hidden in server markup |
 | Section below the fold | One restrained entrance for the section's content group: short fade with a small upward move |
-| Card grid, list, logo row, steps | The group enters together or with a short stagger (40-80ms per item, capped so the whole group finishes within about 400ms of stagger and one second in total) |
+| Card grid, list, logo row, steps | The group enters together or with a short stagger (40-80ms per item, capped so the whole group finishes within about 400ms of stagger and one second in total). A request for a sequential entrance replaces this: one unit after another (section 0) |
 | Section with a painted background, image or band | The painted element stays fixed; an inner content wrapper moves |
 | Progress line, timeline, chart, graph | The line/graph advances in step with the items it connects: an item appears as the line reaches it, not before and not long after |
 | State change (tab, accordion, hover, selected) | A short `transition` on the properties that change |
@@ -151,6 +222,10 @@ items animate from that:
 
 - Derive the delay from the item index (`--reveal-index`), never from a
   hardcoded list length, and keep the step at 40-80ms.
+- A sequential group (section 0) is `<RevealGroup sequence="sequential">`:
+  each item waits `index * (duration + gap)` (`--reveal-gap`, 0ms unless
+  set), so it starts when the previous one has finished. For row by row,
+  pass the row index at the current layout as `index`.
 - A progress line or graph shares one variable with its items. The line draws
   over `--reveal-line` and step `i` of `n` waits
   `calc(var(--reveal-line) * var(--reveal-index) / var(--reveal-count))`, so
@@ -240,6 +315,35 @@ scenario below from a fresh load unless `scenarios` narrows the list:
 | `no-script` | the block is missing or hidden in the page served without JavaScript |
 | `stagger` | a step between `items` exceeds 150ms, the stagger span 450ms or the whole group 1000ms (`maxStepMs`, `maxSpanMs`, `maxTotalMs`) |
 | `progress-sync` | an item appears more than 200ms before or after the line reaches it (`progress` and `items` selectors) |
+| `reduced-motion-toggle` | reduced motion is switched on while the block is entering, and an animation keeps running or the content stays hidden or displaced |
+
+What the request fixed is part of the check. On a group with `items`, set
+`sequence` (`sequential`: each unit starts only after the previous one has
+finished, and the group element itself must not animate; `together`; or
+`overlap`, the default with the stagger bounds above), `unit` (`row` groups
+the items by the rows actually laid out at the audited width; `item`, `card`,
+`step` and `section` are one item each), `order` (`document` or `reverse`)
+and `direction` (`from-right`, `from-left`, `from-bottom`, `from-top`, or one
+per unit in play order). The `stagger` scenario then reports each unit's
+start and end and fails a unit that starts before the previous one finished,
+a row whose cards do not start together, the wrong order or the wrong
+direction; a direction that could not be seen is unverified.
+
+A dropdown or accordion is a motion check of `kind: "disclosure"`: `target`
+is the control that toggles it, `panel` the collapsing region, `field`
+optionally a form field inside it and `after` optionally the element below
+it. The check opens and closes it straight through and interrupted halfway,
+and fails a collapsed panel that keeps height or keyboard focus, an open
+panel that is not its content height, content below that does not follow,
+an interruption that jumps instead of continuing, or a typed value lost on
+closing and reopening.
+
+Write these checks from the record made before implementing (section 0),
+and run them at a desktop and a mobile width, with slow loading, on a
+revisit, by keyboard and with reduced motion. Still frames confirm the final
+layout; order and timing are confirmed only from the browser playing them.
+When shared motion code and page changes land in separate pull requests,
+run the main checks again on the combined result.
 
 Results are never rounded up. A scenario with nothing to observe in the block
 (no image, no control, no items) is `not-applicable`. One that could not be
@@ -253,7 +357,12 @@ mobile and a desktop width with nothing left unverified.
 `devup_ui_validate` reports what the source alone proves, for keyframes and
 for a motion library alike: `ssr-hidden-reveal`, `reveal-replays`,
 `reveal-moves-background`, `stagger-too-long`, `motion-without-reduced-motion`
-and, as information, `entrance-uses-motion-library`.
+(for entrances and for repeating emphasis loops) and, as information,
+`entrance-uses-motion-library`. Inside a `data-reveal-sequence="sequential"`
+group it reports `sequence-overlaps` (a per-item delay shorter than the
+item's duration) and `sequence-animates-container` (the group itself
+animates). For a disclosure it reports `disclosure-collapsed-focusable`,
+`disclosure-fixed-max-height` and, as information, `disclosure-unmounts-form`.
 
 Still a judgement, not a measurement: whether motion suits the block at all.
 Report each item as verified or explicitly unverified, with the width it was

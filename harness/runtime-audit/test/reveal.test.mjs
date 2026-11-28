@@ -24,6 +24,8 @@ node.removeAttribute('data-hidden');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches&&mode!=='ignores-preference';
 if(mode==='good' && node.getBoundingClientRect().top>=innerHeight && !reduce) node.style.opacity='0';
 const play=()=>node.animate([{opacity:0,transform:'translateY(24px)'},{opacity:1,transform:'translateY(0)'}],{duration:300,easing:'linear'});
+// Reduced motion switched on mid-use ends what is running at once.
+if(mode!=='ignores-preference')matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',event=>{if(event.matches)node.getAnimations().forEach(animation=>animation.finish());});
 if(mode==='image-gated'){node.style.opacity='0';node.querySelector('img').addEventListener('load',()=>{node.style.opacity='';});}
 if(mode==='pageshow-replay')addEventListener('pageshow',event=>{if(event.persisted)play();});
 if(mode==='rehide'||mode==='replay')new IntersectionObserver(entries=>entries.forEach(entry=> {
@@ -133,7 +135,7 @@ test('a one-shot reveal passes at mobile and desktop; what could not be checked 
    const all=await check('mode=good',{},viewport);
    assert.equal(all.status,'inconclusive',JSON.stringify(all));
    assert.deepEqual(all.measured.unverified,['client-nav']);assert.deepEqual(all.measured.notApplicable,['stagger','progress-sync']);assert.deepEqual(all.measured.scenariosNotRun,[]);
-   assert.deepEqual(statuses(all),{'fast-scroll':'pass',reload:'pass',history:'pass',bfcache:'pass','client-nav':'unverified','image-delay':'pass','image-failure':'pass',focus:'pass','reduced-motion':'pass','no-script':'pass',stagger:'not-applicable','progress-sync':'not-applicable'});
+   assert.deepEqual(statuses(all),{'fast-scroll':'pass',reload:'pass',history:'pass',bfcache:'pass','client-nav':'unverified','image-delay':'pass','image-failure':'pass',focus:'pass','reduced-motion':'pass','reduced-motion-toggle':'pass','no-script':'pass',stagger:'not-applicable','progress-sync':'not-applicable'});
    assert.equal(all.measured.scenarios.bfcache.restoredFromBfcache,true);
    assert.equal(all.measured.mode,'timed');assert.equal(all.measured.trigger.verified,true);assert.equal(all.measured.trigger.startedOffscreen,false);assert.ok(all.measured.trigger.offscreenPx<=1);
    assert.deepEqual(all.measured.reentry,{verified:true,replayed:false,hiddenWhileAway:false});
@@ -237,7 +239,9 @@ test('client navigation away and back must not replay content that is on screen'
 
 test('a view-timeline reveal is measured by position: entry range, focus and reduced motion', {timeout:600000}, async()=> {
  await withPages(async check=> {
-  const scenarios=without('client-nav','stagger','progress-sync');
+  // Scroll-linked: position is the state, nothing runs on a clock for a
+  // mid-use reduced-motion switch to stop.
+  const scenarios=without('client-nav','stagger','progress-sync','reduced-motion-toggle');
   for(const viewport of VIEWPORTS) {
    const good=await check('kind=linked&mode=css-good',{scenarios},viewport);
    assert.equal(good.status,'pass',JSON.stringify(good));assert.equal(good.measured.mode,'scroll-linked');

@@ -1,6 +1,7 @@
 // Motion checks observe actual rendered geometry and state, never a screenshot
 // or the presence of an animation declaration. Selectors are semantic app targets.
 import { REVEAL_SCENARIOS, runRevealCheck } from './reveal-checks.mjs';
+import { runDisclosureCheck } from './disclosure-checks.mjs';
 
 export function installMotionProbe(configurations) {
   const records = Object.create(null), observed = new Map();
@@ -26,9 +27,11 @@ export { REVEAL_SCENARIOS };
 export async function runMotionCheck(page, options, context = {}) {
   const measured = { kind: options?.kind, candidateId: options?.candidateId, samples: [] };
   try {
-    if (!options || typeof options.target !== 'string' || !['marquee','count-up','steps','tabs','reveal'].includes(options.kind)) throw new Error('motion needs kind and semantic target');
+    if (!options || typeof options.target !== 'string' || !['marquee','count-up','steps','tabs','reveal','disclosure'].includes(options.kind)) throw new Error('motion needs kind and semantic target');
     const target = page.locator(options.target), ms = options.durationMs ?? 600;
     if (!(ms >= 80 && ms <= 10000) || await target.count() !== 1) throw new Error('motion duration/target is invalid or ambiguous');
+    // A dropdown or accordion: clicked and measured by its own module.
+    if (options.kind === 'disclosure') return await runDisclosureCheck(page, options, measured);
     const sample = () => target.evaluate((node, config) => {
       const rect = element => { const box=element.getBoundingClientRect();return {x:box.x,y:box.y,width:box.width,height:box.height}; };
       const list = selector => [...node.querySelectorAll(selector)];

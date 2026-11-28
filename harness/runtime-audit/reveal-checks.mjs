@@ -15,10 +15,12 @@
 // observed is `unverified` (the check is then `inconclusive`, never `pass`),
 // and a scenario with nothing to observe in this block is `not-applicable`.
 
+import { evaluateReducedMotionToggle, evaluateSequence } from './sequence-checks.mjs';
+
 /** Every scenario, in the order they run. Each starts from a fresh load. */
 export const REVEAL_SCENARIOS = [
   'fast-scroll', 'reload', 'history', 'bfcache', 'client-nav', 'image-delay', 'image-failure',
-  'focus', 'reduced-motion', 'no-script', 'stagger', 'progress-sync',
+  'focus', 'reduced-motion', 'reduced-motion-toggle', 'no-script', 'stagger', 'progress-sync',
 ];
 
 const FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex]';
@@ -168,21 +170,25 @@ function installRevealLibrary() {
     const list = [...node.querySelectorAll(items)];
     if (list.length < 2) return { verified: false, reason: 'fewer than two items matched' };
     node.scrollIntoView({ block: 'center' });
-    const start = performance.now(), startedAt = list.map(() => null), shownAt = list.map(() => null), hiddenOnce = list.map(() => false);
-    let scrollLinked = false;
+    const start = performance.now(), startedAt = list.map(() => null), shownAt = list.map(() => null), hiddenOnce = list.map(() => false), startShift = list.map(() => null);
+    let scrollLinked = false, containerAnimated = false;
     while (performance.now() - start < ms) {
       const now = performance.now() - start;
+      // The group element itself on a clock: its items move with it.
+      containerAnimated ||= node.getAnimations().some(animation => clocked(animation) && animation.playState === 'running');
       list.forEach((item, index) => {
-        const opacity = paintedOpacity(item, node), moved = Math.abs(shiftOf(item)) > 0.1;
+        const opacity = paintedOpacity(item, node), matrix = new DOMMatrixReadOnly(getComputedStyle(item).transform), moved = Math.abs(matrix.m42) > 0.1 || Math.abs(matrix.m41) > 0.1;
         scrollLinked ||= item.getAnimations().some(animation => !clocked(animation));
-        if (opacity < 0.01) { hiddenOnce[index] = true; startedAt[index] = null; shownAt[index] = null; return; }
-        if (hiddenOnce[index] && startedAt[index] === null) startedAt[index] = now;
+        if (opacity < 0.01) { hiddenOnce[index] = true; startedAt[index] = null; shownAt[index] = null; startShift[index] = { x: matrix.m41, y: matrix.m42 }; return; }
+        if (hiddenOnce[index] && startedAt[index] === null) { startedAt[index] = now; if (moved || !startShift[index]) startShift[index] = { x: matrix.m41, y: matrix.m42 }; }
         if (opacity === 1 && !moved) { if (shownAt[index] === null) shownAt[index] = now; } else shownAt[index] = null;
       });
       if (shownAt.every(value => value !== null) && now > 100 && hiddenOnce.some(Boolean)) break;
       await frame();
     }
-    return { verified: true, scrollLinked, observed: hiddenOnce.filter(Boolean).length, startedAt, shownAt };
+    // Layout positions once settled: the rows the layout produced at this width.
+    const boxes = list.map(item => { const box = item.getBoundingClientRect(), matrix = new DOMMatrixReadOnly(getComputedStyle(item).transform); return { top: box.top - matrix.m42 + scrollY, left: box.left - matrix.m41 }; });
+    return { verified: true, scrollLinked, observed: hiddenOnce.filter(Boolean).length, startedAt, shownAt, startShift, boxes, containerAnimated };
   };
 
   window.__devupReveal = { frame, sample, shown, intermediate, approach, enter, watch, timeItems };
@@ -201,6 +207,9 @@ async function library(page) {
  */
 export async function runRevealCheck(page, options, measured, context = {}) {
   const ms = options.durationMs ?? 600, items = options.items ?? null, settle = options.settleMs ?? 400;
+  // How long a group may take: a sequential one plays its units one after
+  // another, so it is given longer unless the plan bounds it.
+  const groupMs = options.maxTotalMs ?? (options.sequence === 'sequential' ? 4000 : 1000);
   const locate = tab => tab.locator(options.target);
   const target = locate(page);
   const sampleOn = async tab => { await library(tab); return locate(tab).evaluate((node, selector) => window.__devupReveal.sample(node, selector), items); };
@@ -239,7 +248,7 @@ export async function runRevealCheck(page, options, measured, context = {}) {
     frames = { start: await frameAt('start', start) };
     await page.waitForTimeout(Math.min(120, ms * 0.25));
     const middle = await take(); frames.middle = await frameAt('middle', middle);
-    await page.waitForTimeout(ms + 30 + (items ? options.maxTotalMs ?? 1000 : 0));
+    await page.waitForTimeout(ms + 30 + (items ? groupMs : 0));
     const last = await take(); frames.end = await frameAt('end', last);
     valid = intermediate(middle) && shown(last) && !(trigger.verified && (trigger.startedOffscreen || trigger.late));
   }
@@ -302,19 +311,19 @@ export async function runRevealCheck(page, options, measured, context = {}) {
       if (name === 'fast-scroll') {
         await fresh();
         const observed = await target.evaluate((node, config) => window.__devupReveal.enter(node, config.items, config.ms),
-          { items, ms: ms + 400 + (items ? options.maxTotalMs ?? 1000 : 0) });
+          { items, ms: ms + 400 + (items ? groupMs : 0) });
         if (observed.visibleFrames < 2) result = unverified('fewer than two on-screen frames were available');
         else {
           result = { ...observed, status: !observed.flash && shown(observed.sample) ? 'pass' : 'fail' };
           if (observed.flash) result.reason = 'An on-screen item was shown before the entrance hid or displaced it.';
         }
       } else if (name === 'reload' || name === 'history') {
-        await fresh(); await center(page); await page.waitForTimeout(ms + 150 + (items ? options.maxTotalMs ?? 1000 : 0));
+        await fresh(); await center(page); await page.waitForTimeout(ms + 150 + (items ? groupMs : 0));
         if (name === 'reload') await page.reload({ waitUntil: 'load' });
         else { await page.goto('about:blank'); await page.goBack({ waitUntil: 'load' }); if (page.url() !== url) throw new Error('back navigation did not return to the audited URL'); }
         result = verdict(await watchOn(page));
       } else if (name === 'bfcache') {
-        result = await bfcache({ page, url, viewport, sibling, center, watchOn, ms, unverified, wait: ms + 150 + (items ? options.maxTotalMs ?? 1000 : 0), launch: context.launchRestorable });
+        result = await bfcache({ page, url, viewport, sibling, center, watchOn, ms, unverified, wait: ms + 150 + (items ? groupMs : 0), launch: context.launchRestorable });
       } else if (name === 'client-nav') {
         if (typeof options.navigate !== 'string') result = unverified('motion.navigate names no same-origin link to leave the page with, so client navigation was not exercised');
         else {
@@ -341,7 +350,7 @@ export async function runRevealCheck(page, options, measured, context = {}) {
         else {
           const handler = async route => { if (route.request().resourceType() !== 'image') return route.continue(); if (name === 'image-failure') return route.abort(); await new Promise(resolve => setTimeout(resolve, ms + 1500)); return route.continue().catch(() => {}); };
           await page.route('**/*', handler);
-          try { await fresh('domcontentloaded'); await center(page); await page.waitForTimeout(ms + 150 + (items ? options.maxTotalMs ?? 1000 : 0)); const value = await sampleOn(page); result = { status: shown(value) && Math.abs(value.height - height) < 1 ? 'pass' : 'fail', sample: value, reservedHeight: height }; }
+          try { await fresh('domcontentloaded'); await center(page); await page.waitForTimeout(ms + 150 + (items ? groupMs : 0)); const value = await sampleOn(page); result = { status: shown(value) && Math.abs(value.height - height) < 1 ? 'pass' : 'fail', sample: value, reservedHeight: height }; }
           finally { await page.unroute('**/*', handler); }
         }
       } else if (name === 'focus') {
@@ -380,6 +389,20 @@ export async function runRevealCheck(page, options, measured, context = {}) {
           }, items);
           result = verdict(observed);
         } finally { await page.emulateMedia({ reducedMotion: null }); }
+      } else if (name === 'reduced-motion-toggle') {
+        // Switched on while the entrance (or a repeating emphasis) runs:
+        // everything stops and the content is shown in place at once.
+        await fresh(); await center(page); await page.waitForTimeout(Math.min(120, ms * 0.25));
+        const running = () => locate(page).evaluate(node => node.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length);
+        const before = { running: await running() };
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        try {
+          await page.waitForTimeout(150);
+          const verdict = evaluateReducedMotionToggle(before, { running: await running(), sample: await sampleOn(page) });
+          // Nothing on a clock (a scroll-linked entrance, or one already
+          // finished): there is nothing in this block for the switch to stop.
+          result = verdict.status === 'unverified' ? { ...absent(verdict.reason), before } : verdict;
+        } finally { await page.emulateMedia({ reducedMotion: null }); }
       } else if (name === 'no-script') {
         // Server markup is the content: with scripts off the block is there
         // and painted.
@@ -394,7 +417,7 @@ export async function runRevealCheck(page, options, measured, context = {}) {
         else {
           await fresh();
           const maxStep = options.maxStepMs ?? 150, maxSpan = options.maxSpanMs ?? 450, maxTotal = options.maxTotalMs ?? 1000;
-          const observed = await target.evaluate((node, config) => window.__devupReveal.timeItems(node, config.items, config.ms), { items, ms: maxTotal + ms + 1500 });
+          const observed = await target.evaluate((node, config) => window.__devupReveal.timeItems(node, config.items, config.ms), { items, ms: groupMs + ms + 1500 });
           if (!observed.verified) result = absent(observed.reason);
           else if (observed.scrollLinked && observed.observed === 0) result = { status: 'not-applicable', reason: 'items are scroll-linked: their state follows position, there is no clock to bound' };
           else if (observed.observed === 0) result = unverified('no item was seen hidden before appearing, so no entrance was observed');
@@ -405,8 +428,16 @@ export async function runRevealCheck(page, options, measured, context = {}) {
             const totalMs = finished ? Math.max(...ends) - Math.min(...starts) : null;
             // A frame of jitter is not a reversed order.
             const ordered = steps.every(step => step === null || step >= -34);
-            const ok = finished && ordered && steps.every(step => step === null || step <= maxStep) && spanMs <= maxSpan && totalMs <= maxTotal;
-            result = { status: ok ? 'pass' : 'fail', items: observed.startedAt.length, startedAt: observed.startedAt, shownAt: observed.shownAt, stepsMs: steps, spanMs, totalMs, ordered, bounds: { maxStepMs: maxStep, maxSpanMs: maxSpan, maxTotalMs: maxTotal } };
+            // A sequential or together group is judged by its own rule, not
+            // by the short-stagger bounds; order, unit and direction are
+            // judged whenever the plan states them.
+            const own = options.sequence === 'sequential' || options.sequence === 'together';
+            const bounded = own || (finished && (ordered || options.order === 'reverse') && steps.every(step => step === null || step <= maxStep) && spanMs <= maxSpan && totalMs <= maxTotal);
+            const stated = options.sequence || options.unit || options.order || options.direction;
+            const contract = stated ? evaluateSequence(observed, { sequence: options.sequence, unit: options.unit, order: options.order, direction: options.direction, maxTotalMs: options.maxTotalMs }) : null;
+            const status = !bounded || contract?.status === 'fail' ? 'fail' : contract?.status === 'unverified' ? (explicit ? 'fail' : 'unverified') : 'pass';
+            result = { status, items: observed.startedAt.length, startedAt: observed.startedAt, shownAt: observed.shownAt, startShift: observed.startShift, stepsMs: steps, spanMs, totalMs, ordered, bounds: own ? null : { maxStepMs: maxStep, maxSpanMs: maxSpan, maxTotalMs: maxTotal }, contract: contract ?? undefined };
+            if (contract?.reason && status !== 'pass') result.reason = contract.reason;
           }
         }
       } else if (name === 'progress-sync') {

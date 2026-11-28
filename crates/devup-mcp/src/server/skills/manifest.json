@@ -76,13 +76,13 @@
         },
         {
           "path": "references/delivery-quality.md",
-          "bytes": 29079,
-          "sha256": "51c4c81fb36a969f708696ab9becf15de5cc458ac50975ea496a5aa1546b80e8"
+          "bytes": 31255,
+          "sha256": "028b134597b68426832ab9638283f60458c6a2f4eb64c179d59817e3c28d1b01"
         },
         {
           "path": "references/animation.md",
-          "bytes": 13837,
-          "sha256": "5cac2098bd4be5302e0b018e955b5ceb8ae83810d511b9bf99161b601d4d7a0e"
+          "bytes": 20806,
+          "sha256": "4c1d051299f1936308df0851e167bd295a8d58f645335af02147b8a7110c3d49"
         }
       ],
       "sourceUrl": "https://github.com/dev-five-git/devup-mcp/blob/HEAD/crates/devup-mcp/src/server/skills/devfive-frontend",
@@ -99,8 +99,8 @@
       "documents": [
         {
           "path": "SKILL.md",
-          "bytes": 52386,
-          "sha256": "9e97e444543da65a55d2957efe3d614339ca79627f047dd6d672a89829ac906a"
+          "bytes": 53236,
+          "sha256": "caa467af85d446f81412e29537eda9041cd5416512c63c210479182e055f61a9"
         }
       ],
       "sourceUrl": "https://github.com/dev-five-git/devup-mcp/blob/HEAD/crates/devup-mcp/src/server/skills/devup-implementation-plan",

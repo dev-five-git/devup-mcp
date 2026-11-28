@@ -48,12 +48,18 @@ export function Reveal(props: RevealProps) {
  * steps along a progress line. One trigger for the whole group (the shared
  * MotionController marks it once when it enters), items delayed by their
  * index. Give each item `<RevealItem index={i}>`.
+ *
+ * `sequence="sequential"` is for a request that the items appear
+ * sequentially: each item starts only when the previous one has finished
+ * (`index * (400ms + --reveal-gap)`), never overlapping. The group itself
+ * never moves. For row by row, give every card of a row the row's index at
+ * the current layout.
  */
-export function RevealGroup(props: RevealProps) {
-  return <Box data-reveal="timed" {...props} />;
+export function RevealGroup({ sequence, ...props }: RevealProps & { sequence?: 'sequential' }) {
+  return <Box data-reveal="timed" data-reveal-sequence={sequence} {...props} />;
 }
 
-/** One item of a `RevealGroup`: waits `index * 60ms`, then rises. */
+/** One item of a `RevealGroup`: waits `index * 60ms` (or, in a sequential group, until the previous item has finished), then rises. */
 export function RevealItem({ index, style, ...props }: RevealProps & { index: number }) {
   return (
     <Box
@@ -67,6 +73,9 @@ export function RevealItem({ index, style, ...props }: RevealProps & { index: nu
           animationTimingFunction: 'ease-out',
           animationFillMode: 'both',
           animationDelay: 'calc(var(--reveal-index) * 60ms)',
+        },
+        '[data-reveal-sequence="sequential"][data-reveal-state="in"] &': {
+          animationDelay: 'calc(var(--reveal-index) * (400ms + var(--reveal-gap, 0ms)))',
         },
       }}
       {...props}

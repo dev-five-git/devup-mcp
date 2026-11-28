@@ -30,6 +30,11 @@
 //! - `entrance-per-element` (info): a heading or a control carries its own
 //!   entrance; the entrance belongs to the content group around it.
 //!
+//! Rules a request shapes (a sequential group, a disclosure, a repeating
+//! emphasis) are in [`contract`]: `sequence-overlaps`,
+//! `sequence-animates-container`, `disclosure-collapsed-focusable`,
+//! `disclosure-fixed-max-height` and `disclosure-unmounts-form`.
+//!
 //! Every rule reads both styles: framer-motion props (`initial`,
 //! `whileInView`, `viewport`, `transition`) and Devup UI keyframes
 //! (`keyframes()`, `animationName`/`animation`, `animationTimeline`,
@@ -37,6 +42,8 @@
 //! `IntersectionObserver`), see [`keyframes`].
 #[path = "motion_keyframes.rs"]
 mod keyframes;
+#[path = "motion_contract.rs"]
+mod contract;
 
 use super::{Severity, Violation, site};
 use oxc_allocator::Allocator;
@@ -52,7 +59,21 @@ const BACKGROUND_PROPS: &[&str] =
     &["bg", "bgColor", "bgImage", "background", "backgroundColor", "backgroundImage"];
 
 pub(super) fn findings(source: &str) -> Vec<Violation> {
-    collect(source).map(|collector| collector.findings).unwrap_or_default()
+    let Some(collector) = collect(source) else {
+        return Vec::new();
+    };
+    let Collector { findings, contract, .. } = collector;
+    // A sequential group asks for a step as long as each item: the
+    // short-stagger bound is not its rule there.
+    let mut findings: Vec<Violation> = findings
+        .into_iter()
+        .filter(|finding| {
+            finding.rule != "stagger-too-long"
+                || !contract.in_sequence(oxc_span::Span::new(finding.byte_range[0] as u32, finding.byte_range[1] as u32))
+        })
+        .collect();
+    findings.extend(contract.findings);
+    findings
 }
 
 /// One finding for a file that animates content into view while nothing in it
@@ -62,14 +83,19 @@ pub fn reduced_motion_finding(source: &str) -> Option<Violation> {
     if handles_reduced_motion(source) {
         return None;
     }
-    let span = collect(source)?.first_entrance?;
+    let collector = collect(source)?;
+    let (span, message) = match (collector.first_entrance, collector.contract.first_repeat) {
+        (Some(span), _) => (span, "Entrance motion is added, and no validated source handles prefers-reduced-motion."),
+        (None, Some(span)) => (span, "A repeating emphasis animation is added, and no validated source handles prefers-reduced-motion, so it keeps running for readers who asked for less motion."),
+        (None, None) => return None,
+    };
     Some(site::violation(
         source,
         span,
         "motion-without-reduced-motion",
         Severity::Warning,
-        "Entrance motion is added, and no validated source handles prefers-reduced-motion.".into(),
-        "Leave content in place for reduced motion: _motionReduce={{ animation: 'none' }} on the animated element (Devup UI), a prefers-reduced-motion media rule, or useReducedMotion()/<MotionConfig reducedMotion=\"user\"> for a motion library. Validate the shared rule or provider together with this file if it lives elsewhere.",
+        message.into(),
+        "Leave content in place for reduced motion and stop repeating effects: _motionReduce={{ animation: 'none' }} on the animated element (Devup UI), a prefers-reduced-motion media rule, or useReducedMotion()/<MotionConfig reducedMotion=\"user\"> for a motion library. A CSS media rule also applies when the preference is switched on while the page is open; a value read once at load does not. Validate the shared rule or provider together with this file if it lives elsewhere.",
     ))
 }
 
@@ -133,8 +159,10 @@ fn collect(source: &str) -> Option<Collector<'_>> {
     }
     let mut components = MotionComponents(Vec::new(), keyframes::Declared(Vec::new()));
     components.visit_program(&parsed.program);
+    let contract = contract::collect(&parsed.program, source, &components.1);
     let mut collector = Collector {
         source,
+        contract,
         findings: Vec::new(),
         first_entrance: None,
         optional: 0,
@@ -180,6 +208,8 @@ impl<'a> Visit<'a> for MotionComponents {
 struct Collector<'s> {
     source: &'s str,
     findings: Vec<Violation>,
+    /// What the request-shaped rules found (`motion_contract.rs`).
+    contract: contract::Contract,
     first_entrance: Option<oxc_span::Span>,
     /// Depth inside `AnimatePresence` or a conditional render: such an
     /// element mounts on the client later, so its initial style is not

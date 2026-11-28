@@ -74,6 +74,8 @@ fn write_plan(
             ("regression-checks.mjs", include_bytes!("../../../../../harness/runtime-audit/regression-checks.mjs").as_slice()),
             ("motion-checks.mjs", include_bytes!("../../../../../harness/runtime-audit/motion-checks.mjs").as_slice()),
             ("reveal-checks.mjs", include_bytes!("../../../../../harness/runtime-audit/reveal-checks.mjs").as_slice()),
+            ("sequence-checks.mjs", include_bytes!("../../../../../harness/runtime-audit/sequence-checks.mjs").as_slice()),
+            ("disclosure-checks.mjs", include_bytes!("../../../../../harness/runtime-audit/disclosure-checks.mjs").as_slice()),
             (
                 "data-checks.mjs",
                 include_bytes!("../../../../../harness/runtime-audit/data-checks.mjs").as_slice(),

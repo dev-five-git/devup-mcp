@@ -58,8 +58,9 @@ test('the shipped Devup UI keyframes reveal builds to static CSS and passes ever
    assert.equal(end.opacity,1,label);assert.equal(end.translate,0,label);
    assert.equal(section.measured.trigger.startedOffscreen,false);assert.equal(section.measured.trigger.late,false);assert.ok(section.measured.trigger.completeRatio<=1);
    assert.deepEqual(section.measured.reentry,{verified:true,replayed:false,hiddenWhileAway:false});
-   assert.deepEqual(section.measured.notApplicable,['stagger','progress-sync'],label);assert.deepEqual(section.measured.unverified,[],label);assert.deepEqual(section.measured.scenariosNotRun,[]);
-   assert.deepEqual(Object.entries(section.measured.scenarios).filter(([,result])=>result.status==='pass').map(([name])=>name),REVEAL_SCENARIOS.filter(name=>!['stagger','progress-sync'].includes(name)),label);
+   // Scroll-linked: nothing on a clock for a mid-use reduced-motion switch to stop.
+   assert.deepEqual(section.measured.notApplicable,['reduced-motion-toggle','stagger','progress-sync'],label);assert.deepEqual(section.measured.unverified,[],label);assert.deepEqual(section.measured.scenariosNotRun,[]);
+   assert.deepEqual(Object.entries(section.measured.scenarios).filter(([,result])=>result.status==='pass').map(([name])=>name),REVEAL_SCENARIOS.filter(name=>!['reduced-motion-toggle','stagger','progress-sync'].includes(name)),label);
    assert.equal(section.measured.scenarios.bfcache.restoredFromBfcache,true);assert.equal(section.measured.scenarios['client-nav'].sameDocument,true);
    // The same section through the marker a browser without view timelines gets: one timed play.
    const {report:fallback}=await audit(viewport,'/?timed',{candidateId:'section-entrance:fallback',target:'#reveal',scenarios:['fast-scroll','reload','history','image-delay','image-failure','focus','reduced-motion','no-script']});

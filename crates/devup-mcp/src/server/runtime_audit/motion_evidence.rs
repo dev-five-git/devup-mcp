@@ -11,10 +11,18 @@
 const MOBILE_MAX_WIDTH: u32 = 767;
 const DESKTOP_MIN_WIDTH: u32 = 1024;
 
-const REVEAL_SCENARIOS: [&str; 12] = [
+const REVEAL_SCENARIOS: [&str; 13] = [
     "fast-scroll", "reload", "history", "bfcache", "client-nav", "image-delay", "image-failure",
-    "focus", "reduced-motion", "no-script", "stagger", "progress-sync",
+    "focus", "reduced-motion", "reduced-motion-toggle", "no-script", "stagger", "progress-sync",
 ];
+
+/// What a request can fix about a group's entrance, each named exactly:
+/// how its units follow each other, what one unit is, the play order and
+/// where each unit starts from (one value, or one per unit in play order).
+const REVEAL_SEQUENCES: [&str; 3] = ["sequential", "overlap", "together"];
+const REVEAL_UNITS: [&str; 5] = ["item", "card", "step", "section", "row"];
+const REVEAL_ORDERS: [&str; 2] = ["document", "reverse"];
+const REVEAL_DIRECTIONS: [&str; 4] = ["from-right", "from-left", "from-bottom", "from-top"];
 
 fn viewport_class(width: u32) -> &'static str {
     if width <= MOBILE_MAX_WIDTH {
@@ -114,6 +122,12 @@ fn motion_evidence_row(policy: &OutputPolicy, report_dir: &Path, at: &MotionChec
         let stagger = &measured["scenarios"]["stagger"];
         if stagger["stepsMs"].is_array() {
             row["stagger"] = json!({"stepsMs": stagger["stepsMs"], "spanMs": stagger["spanMs"], "totalMs": stagger["totalMs"], "bounds": stagger["bounds"]});
+            // What the request fixed (sequence, unit, order, direction) and
+            // how each unit actually played.
+            if stagger["contract"].is_object() {
+                let contract = &stagger["contract"];
+                row["stagger"]["sequence"] = json!({"mode": contract["sequence"], "status": contract["status"], "units": contract["units"], "failures": contract["failures"], "unverified": contract["unverified"]});
+            }
         }
         let sync = &measured["scenarios"]["progress-sync"];
         if sync["gaps"].is_array() {
@@ -204,6 +218,18 @@ mod motion_evidence_tests {
         let policy = OutputPolicy::from_roots(vec![std::env::temp_dir()]).unwrap();
         let item = measured.map(|measured| json!({"index": 0, "status": status, "reason": "observed", "measured": measured}));
         motion_evidence_row(&policy, &std::env::temp_dir(), &MotionCheckAt { screen: "home", viewport: &viewport(width), index: 0, check: &reveal_check(), item: item.as_ref(), status })
+    }
+
+    #[test]
+    fn a_sequence_verdict_is_carried_into_the_evidence_row() {
+        let mut scenarios = every_scenario();
+        scenarios["stagger"] = json!({"status": "fail", "stepsMs": [60, 60], "spanMs": 120, "totalMs": 520, "bounds": null,
+            "contract": {"sequence": "sequential", "status": "fail", "units": [{"items": [0], "startMs": 0, "endMs": 400}, {"items": [1], "startMs": 60, "endMs": 460}],
+                "failures": ["unit 2 started 340ms before unit 1 finished"], "unverified": []}});
+        let row = row(390, "fail", Some(measured(scenarios)));
+        assert_eq!(row["stagger"]["sequence"]["mode"], "sequential");
+        assert_eq!(row["stagger"]["sequence"]["failures"][0], "unit 2 started 340ms before unit 1 finished");
+        assert_eq!(row["scenarios"]["reduced-motion-toggle"], "pass");
     }
 
     #[test]

@@ -287,6 +287,7 @@ fn page_footer_and_reveal_recommendations_preserve_readable_server_content() {
     }
     assert_eq!(entrance["reducedMotion"], "_motionReduce animation none");
     assert!(entrance["verify"].as_array().unwrap().contains(&json!("bfcache")));
+    assert!(entrance["verify"].as_array().unwrap().contains(&json!("reduced motion switched on mid-use")));
     let reveal = result["revealTsx"].as_str().unwrap();
     for term in ["import { Box, keyframes } from '@devup-ui/react'", "animationTimeline=\"view()\"", "animationRange=\"entry 0% entry min(100%, 240px)\"", "animationFillMode=\"both\"", "_motionReduce={{ animation: 'none' }}", "_focusWithin={{ animation: 'none' }}", "calc(var(--reveal-index) * 60ms)", "export function RevealLine"] {
         assert!(reveal.contains(term), "Reveal.tsx lacks {term}");
@@ -297,9 +298,17 @@ fn page_footer_and_reveal_recommendations_preserve_readable_server_content() {
     // The shared controller only marks state; it holds no entrance animation.
     let runtime = result["motionRuntime"].as_str().unwrap();
     assert!(runtime.contains("data-reveal-state") && runtime.contains("CSS.supports('animation-timeline: view()')"));
+    // Reduced motion switched on mid-use stops a running entrance at once.
+    assert!(runtime.contains("motionQuery.addEventListener('change', stillness)") && runtime.contains("settle(node, 'shown')"));
     assert!(!runtime.contains("translateY("), "the runtime animates no entrance");
     assert_eq!(result["motionBindings"]["files"]["revealTsx"], "Reveal.tsx");
     assert_eq!(result["motionBindings"]["entranceStyle"], "devup-ui-static-keyframes");
+    // The request decides the motion: what to record before implementing,
+    // and a sequential group that never overlaps its items.
+    for term in ["sequence?: 'sequential'", "data-reveal-sequence={sequence}", "[data-reveal-sequence=\"sequential\"][data-reveal-state=\"in\"] &", "calc(var(--reveal-index) * (400ms + var(--reveal-gap, 0ms)))"] {
+        assert!(reveal.contains(term), "Reveal.tsx lacks {term}");
+    }
+    assert!(result["motionBindings"]["integration"].as_str().unwrap().contains("sequence=\"sequential\""));
     assert_eq!(
         result["behaviorPlan"]["pageContracts"][0]["implementation"]["minHeight"],
         "100dvh"
