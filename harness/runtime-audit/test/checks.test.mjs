@@ -1,3 +1,6 @@
+// The pure sequence, unit, direction and disclosure verdicts run with these
+// in CI's node --test step.
+import './sequence.test.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
