@@ -1,7 +1,0 @@
-{
-  "changes": {
-    "Cargo.toml": "Patch"
-  },
-  "note": "Export collision-free Figma colour token names, verify source-map variable bindings against each node, keep fixed icons from shrinking, and report code tokens that differ from the Figma binding",
-  "date": "2026-11-28T15:16:06.146464Z"
-}
