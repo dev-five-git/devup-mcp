@@ -18,9 +18,13 @@ Different casing is a contract violation, not an equivalent spelling.
 
 ## Quick Start
 
+Dependencies: `vespera` (the only Vespera crate you depend on; axum is re-exported
+as `vespera::axum`), plus `garde` (for `Validate`), `serde` (derive) and `tokio`
+(`#[tokio::main]`).
+
 ```rust
 use vespera::{vespera, Serve, Schema, Validated, axum::Json};
-use axum::extract::Path;
+use vespera::axum::extract::Path;
 use serde::{Deserialize, Serialize};
 use garde::Validate;
 
@@ -36,7 +40,9 @@ pub struct CreateUser {
 
 // 2. Route handlers — MUST be `pub async fn`.
 #[vespera::route(get, path = "/{id}", tags = ["users"])]
-pub async fn get_user(Path(id): Path<u32>) -> Json<CreateUser> { /* ... */ }
+pub async fn get_user(Path(id): Path<u32>) -> Json<CreateUser> {
+    Json(CreateUser { name: format!("user{id}"), email: format!("user{id}@example.com") })
+}
 
 // 3. Validated extractor → automatic 422 on bad input.
 #[vespera::route(post, tags = ["users"])]
@@ -113,11 +119,13 @@ pub async fn create(
   (`length`, `email`, `range`, `pattern`, custom, …).
 - Vespera's `#[derive(Schema)]` continues to drive the OpenAPI spec — the two
   derives compose cleanly on the same struct, and `#[derive(Schema)]`
-  documents every `#[garde(...)]` rule with an exact JSON Schema equivalent:
+  maps these `#[garde(...)]` rules to JSON Schema keywords:
   `length(chars, ..)` → `minLength`/`maxLength` (default byte-mode string
   `length` only maps `min = 1`), `length` on `Vec`/maps → `minItems`/
   `minProperties`…, `range` → `minimum`/`maximum`, `email`/`url`/`ipv4`/
-  `ipv6`/`ip` → `format` (`ip` = `anyOf`), `pattern`/`prefix`/`suffix`/
+  `ipv6`/`ip` → `format` (`ip` = `anyOf`; `format` is annotation-only under
+  OpenAPI 3.1, so schema validators do not enforce it, but garde still does),
+  `pattern`/`prefix`/`suffix`/
   `contains`/`ascii` → `pattern` (+`allOf`), `inner(..)` → `items`. Explicit
   `#[schema(...)]` keywords win. Not documented: `alphanumeric`, `required`,
   `custom`, `matches`, `credit_card`, `phone_number`, `dive`, `if`, consts.
@@ -256,7 +264,8 @@ pub async fn reindex() {}
 | field `#[schema(value_type = T)]` | `T`'s schema | Use with `#[serde(with = ..)]` etc. |
 | field `#[serde(with / serialize_with / deserialize_with)]` without `value_type` | responses: `{}` + description note; requests: the Rust type | Response shape unknown (`with` / `serialize_with`); request views document the field's type |
 | container `#[serde(into = "T")]` / `from` / `try_from` | `T` for responses / requests | Other direction keeps the fields (`{Name}Input`); container `#[schema(value_type = T)]` = both |
-| `std::time::Duration` | `object` `{secs, nanos}` | serde's std shape; bare `Duration` (no crate path) and other qualified `Duration`s → `{}` (bare one with a description) |
+| `std::time::Duration` | `object` `{secs, nanos}` | serde's std shape; request views are `anyOf` that object or a `[secs, nanos]` array; bare `Duration` (no crate path) and other qualified `Duration`s (`time::`) → `{}` (bare one with a description) |
+| `chrono::Duration` / `chrono::TimeDelta` (qualified) | `array` `[secs: int64, nanos: int32]` | chrono's serde tuple, `0 <= nanos < 1e9` |
 | `()` | empty response | `200` without `content` (use `status = 204` for No Content) |
 | Custom struct | `$ref` | Must derive Schema |
 
@@ -431,7 +440,7 @@ Every variable in this table treats a value that is set but empty as unset.
 > 
 > Benefits:
 > - Single source of truth (your model)
-> - Auto-generated `From` impl for easy conversion
+> - Auto-generated `From` impl for easy conversion (sources without relation fields; a SeaORM source with relations gets an async `from_model` instead)
 > - Automatic type resolution (enums, custom types → absolute paths)
 > - SeaORM relation support (HasOne, BelongsTo, HasMany)
 > - No manual field synchronization
@@ -448,7 +457,7 @@ Every variable in this table treats a value that is set but empty as unset.
 **Primary Parameters (USE THESE):**
 - `pick = [...]` - Allowlist: include ONLY these fields
 - `omit = [...]` - Denylist: exclude these fields
-- `omit_default` - Auto-omit fields with DB defaults (primary_key, default_value)
+- `omit_default` - Auto-omit fields with DB defaults (auto-increment primary_key, default_value, default_expr)
 
 **Advanced Parameters (USE SPARINGLY):**
 - `partial` - For PATCH endpoints only
@@ -484,7 +493,7 @@ schema_type!(UserResponse from crate::models::user::Model, omit = ["password_has
 // Add new fields (NOTE: no From impl generated when using add)
 schema_type!(UpdateUserRequest from crate::models::user::Model, pick = ["name"], add = [("id": i32)]);
 
-// Rename fields
+// Rename Rust fields; the JSON key stays `id`
 schema_type!(UserDTO from crate::models::user::Model, rename = [("id", "user_id")]);
 
 // Partial updates (all fields become Option<T>)
@@ -493,7 +502,7 @@ schema_type!(UserPatch from crate::models::user::Model, partial);
 // Partial updates (specific fields only)
 schema_type!(UserPatch from crate::models::user::Model, partial = ["name", "email"]);
 
-// Auto-omit fields with DB defaults (primary_key, default_value = "...")
+// Auto-omit fields with DB defaults (auto-increment primary_key, default_value = "...", default_expr = "...")
 schema_type!(CreatePostRequest from crate::models::post::Model, omit_default);
 
 // Combine omit_default with add
@@ -559,7 +568,7 @@ The macro reads the source file at compile time - no special annotations needed 
 
 ### Auto-Generated From Impl
 
-When `add` is NOT used, `schema_type!` generates a `From` impl for easy conversion:
+When `add` is NOT used and the source has no relation fields (and every source field is readable from the call site), `schema_type!` generates a `From` impl for easy conversion:
 
 ```rust
 // This:
@@ -579,7 +588,7 @@ let model: Model = db.find_user(id).await?;
 Json(model.into())  // Easy conversion!
 ```
 
-**Note:** `From` is NOT generated when `add` is used (can't auto-populate added fields).
+**Note:** `From` is NOT generated when `add` is used (can't auto-populate added fields), or when the source has relation fields (HasOne / BelongsTo / HasMany). A SeaORM source with relations gets instead `async fn from_model(model, db: &DatabaseConnection) -> Result<Self, DbErr>`, which loads the relations: `UserResponse::from_model(model, &db).await?`.
 
 ### Parameters
 
@@ -628,8 +637,16 @@ pub struct Model {
     pub created_at: DateTimeWithTimeZone,        // → chrono::DateTime<FixedOffset>
 }
 
-#[derive(EnumIter, DeriveActiveEnum, Serialize, Deserialize, Schema)]
-pub enum MemoStatus { Draft, Published, Archived }
+#[derive(EnumIter, DeriveActiveEnum, Serialize, Deserialize, vespera::Schema)]
+#[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "memo_status")]
+pub enum MemoStatus {
+    #[sea_orm(string_value = "draft")]
+    Draft,
+    #[sea_orm(string_value = "published")]
+    Published,
+    #[sea_orm(string_value = "archived")]
+    Archived,
+}
 
 // Generates Schema with proper types - no imports needed!
 vespera::schema_type!(Schema from Model, name = "MemoSchema");
@@ -647,7 +664,7 @@ vespera::schema_type!(Schema from Model, name = "MemoSchema");
 
 **Circular Reference Handling:** Automatically detected and handled by inlining fields.
 
-**Database Defaults in OpenAPI:** Fields with `#[sea_orm(default_value = "...")]` or `#[sea_orm(primary_key)]` automatically get `default` values in the generated OpenAPI schema. SQL functions like `NOW()` and `gen_random_uuid()` are mapped to type-appropriate defaults.
+**Database Defaults in OpenAPI:** Fields with `#[sea_orm(default_value = "...")]` or `#[sea_orm(default_expr = "...")]`, and an auto-increment primary key (the single primary key of a non-`String` / non-`Uuid` type, or one marked `auto_increment = true`; a `String` / `Uuid` or composite key gets none), automatically get `default` values in the generated OpenAPI schema. SQL functions like `NOW()` and `gen_random_uuid()` are mapped to type-appropriate defaults.
 
 **Required Logic:** the response view requires every field serde writes (`Option<T>` included — it is written as `null`, with a nullable type); `skip_serializing_if` fields are not required (with `Option::is_none` / `#[skip_serializing_none]` the type is also not nullable — `null` is never written) and `skip_serializing` fields are absent. Request views make `Option<T>` and `#[serde(default)]` fields optional.
 
@@ -706,7 +723,7 @@ Rules:
 - Vespera generates local compile adapters so `Option<Model>.into()` works without changing the route
 - OpenAPI references the adapter DTO's own schema (`UserInArticle`, `CategoryInArticle`), honoring any `#[schema(name = "...")]` override
 - Single-value relations not listed in `relation_adapters` keep the default base-schema relation type
-- `HasMany` relations remain excluded by default unless explicitly `pick`ed or `add`ed
+- `HasMany` relations remain excluded by default unless explicitly `pick`ed (`add` does not include them)
 
 ### Complete Example
 
@@ -732,7 +749,10 @@ vespera::schema_type!(Schema from Model, name = "UserSchema");
 // ============================================
 // src/routes/users.rs (Route handlers)
 // ============================================
+use sea_orm::{ActiveModelTrait, DatabaseConnection, EntityTrait, IntoActiveModel, Set};
+use vespera::axum::{extract::{Path, State}, http::StatusCode, Json};
 use vespera::schema_type;
+use crate::models::user::Entity as User;
 
 // ✅ Cross-file: use descriptive struct names + pick/omit
 // NO `name` parameter needed - struct name = OpenAPI schema name
@@ -741,17 +761,41 @@ schema_type!(UserResponse from crate::models::user::Model, omit = ["password_has
 schema_type!(UserPatch from crate::models::user::Model, omit = ["password_hash", "id"], partial);
 
 #[vespera::route(get, path = "/{id}")]
-pub async fn get_user(Path(id): Path<i32>, State(db): State<DbPool>) -> Json<UserResponse> {
-    let user = User::find_by_id(id).one(&db).await.unwrap().unwrap();
-    Json(user.into())  // From impl handles conversion
+pub async fn get_user(
+    Path(id): Path<i32>,
+    State(db): State<DatabaseConnection>,
+) -> Result<Json<UserResponse>, StatusCode> {
+    let user = User::find_by_id(id)
+        .one(&db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)?;  // Missing row -> 404
+    Ok(Json(user.into()))  // From impl handles conversion
 }
 
 #[vespera::route(patch, path = "/{id}")]
 pub async fn patch_user(
     Path(id): Path<i32>,
+    State(db): State<DatabaseConnection>,
     Json(patch): Json<UserPatch>,  // All fields are Option<T>
-) -> Json<UserResponse> {
-    // Apply partial update...
+) -> Result<Json<UserResponse>, StatusCode> {
+    let user = User::find_by_id(id)
+        .one(&db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)?;  // Missing row -> 404
+    let mut active = user.into_active_model();
+    if let Some(name) = patch.name {
+        active.name = Set(name);
+    }
+    if let Some(email) = patch.email {
+        active.email = Set(email);
+    }
+    let updated = active
+        .update(&db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(updated.into()))  // From impl handles conversion
 }
 ```
 
