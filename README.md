@@ -11,7 +11,7 @@ Rust-native MCP server that reads Figma designs and generates DevupUI artifacts.
 
 ## 도구
 
-총 16개 도구를 제공합니다. 아래 도구와 `devup_project_plan`으로 설계 수집, 프로젝트 계획, 구현과 검증을 이어갑니다.
+총 17개 도구를 제공합니다. 아래 도구와 `devup_project_plan`으로 설계 수집, 프로젝트 계획, 구현과 검증을 이어갑니다.
 
 - `devup_figma_export`: Figma를 한 번 수집해 요청한 `outputs`만 투영합니다. TSX가 산출물이고, `componentTsx`·`responsiveTsx`·`devup.json`·source map·asset manifest·reference PNG를 같은 수집에서 함께 얻거나, `cache.artifactId`로 재수집 없이 추가 투영할 수 있습니다. raw snapshot·raw payload는 구현이 아니라 진단에 쓰는 것이라 `debug: true`로만 열립니다.
 - `devup_figma_search`: page, section, frame, component를 이름으로 탐색. URL에 `node-id`가 있으면 **그 노드와 그 아래로 범위를 좁히고**, 없으면 파일 전체를 검색합니다. 둘 중 무엇을 했는지는 응답의 `scope`가 알려줍니다
@@ -19,6 +19,7 @@ Rust-native MCP server that reads Figma designs and generates DevupUI artifacts.
 - `devup_figma_auth`: Figma에 닿는 **두 경로**(브리지 플러그인·direct OAuth)를 함께 보고(`status`) — 붙어 있는 플러그인의 파일·현재 페이지·선택까지. 그 밖에 브라우저 OAuth 로그인, 로그아웃, 사전 등록 자격증명 주입(`configure`), 참조 데이터까지 붙인 `doctor`. **로그인을 요청하기 전에 `status`부터 부르세요** — 플러그인이 붙어 있으면 로그인은 필요 없습니다
 - `devup_skills`: devup-mcp가 내놓는 코드에 필요한 에이전트 스킬이 이 워크스페이스에 있는지 보고(`status`)하고, devup-mcp가 품고 있는 것을 설치(`install`). **텍스트를 응답에 실어 보내는 게 아니라 스킬 디렉터리에 설치해서 에이전트 자신의 로더가 읽게 합니다** — 한 번 읽은 문서는 한 번 쓰이지만, 설치된 스킬은 이후 모든 세션에 계속 적용됩니다. 어느 디렉터리인지는 `clientInfo`로 판별한 런타임이 정하고, `projectRoot`로 어느 프로젝트인지 지정합니다 `retro`는 작업 뒤 회고 명령 `/devup-retro`가 쓰는 읽기 전용 액션입니다(아래 “작업 뒤 회고” 참고).
 - `devup_project_context`: 프로젝트의 실제 `devup.json` 토큰, `openapi.json` 엔드포인트, Vespertide 모델을 읽음. 중첩 체크아웃과 빌드 산출물 디렉터리는 스캔에서 제외하고 무엇을 제외했는지 보고
+- `devup_site_check`: 운영 중인 홈페이지나 로컬 서버를 점검해 SEO·접근성·보안·성능 문제를 심각한 순서로 보여 주고, 원인이 되는 소스 파일과 줄을 찾음
 - `devup_ui_validate`: 생성한 TSX를 프로젝트의 실제 `devup.json`에 대조해 검증. `ok`는 개수가 아니라 심각도로 판정
 - `devup_stack_diff`: DB 모델부터 생성된 API 클라이언트까지의 층간 드리프트 탐지. 모든 발견은 명시적 `confidence`를 가짐
 - `devup_visual_compare`: 소비자가 만든 `actual.png`를 reference PNG 하나와 비교. **스스로 렌더하지 않고 브라우저를 띄우지도 명령을 실행하지도 않습니다** — 경로는 allowlist 안이어야 합니다. 기본 threshold는 0.005(0.5%). renderer 환경 manifest가 없거나 불완전하거나 유효하지 않으면 `visual.passed`가 true여도 판정은 `inconclusive`입니다
@@ -951,6 +952,27 @@ snapshot에 없는 목적지(legacy 경로, 다중 루트 요청)는 조용히 �
 **제외는 조용히 일어나지 않습니다.** 무언가를 건너뛰었으면 `excludedPaths[]`에 `path`와 `reason`(`nested-checkout-directory` 또는 `nested-git-checkout`)으로 보고합니다. 파일을 하나도 못 찾았는데 제외한 것이 있으면 그 사실도 함께 보고하므로, "없음"과 "제외해서 안 보임"을 구분할 수 있습니다. 예전에는 스테일 브랜치의 `devup.json`이 권위 있는 것과 섞여 4개가 반환됐고, 어느 것이 맞는지 표시가 없었습니다.
 
 같은 종류의 파일이 여러 개일 때는 각 항목이 `authority`(`project-root` | `package-local`)와 `appliesTo`(적용 디렉터리)를 갖고, `authorityNote`가 **어느 하나도 프로젝트 전체를 지배하지 않는다**는 사실을 알려줍니다. 코드를 쓰는 파일이 어느 `appliesTo` 안에 있는지로 골라야 합니다.
+
+### `devup_site_check` — 홈페이지 문제와 원인
+
+주소 하나를 점검하고, 프로젝트를 함께 주면 원인이 되는 소스를 찾습니다. 점검은 [devup-access-checker](https://github.com/dev-five-git/devup-access-checker)가 합니다. 그 도구는 항목이 **있다/없다**만 알려 주므로, 무엇이 문제인지와 얼마나 중요한지는 이 도구가 정합니다.
+
+```json
+{ "url": "https://devfive.kr", "projectRoot": "/path/to/repo/apps/landing", "areas": ["accessibility", "security"] }
+```
+
+| 필드 | 내용 |
+|---|---|
+| `status` | `problems` · `no-problems-found` · `unverified` · `blocked`(오류 응답이나 봇 차단) |
+| `problems[]` | `severity`(`high`·`medium`·`low`) 순. `evidence`, `fix`, `sources[]` |
+| `sources[].basis` | `decides`(이 파일만으로 정해짐) · `value`(보고된 값이 적힌 곳) · `candidate`(그런 것을 적는 곳. 고치기 전에 확인) |
+| `unverified[]` | 판정하지 못한 항목. 통과가 아님 |
+| `counts` | 문제 수와, 그 자체로는 문제가 아닌 사실(`facts`) 수 |
+
+- 다른 페이지도 `pages`개(기본 10)까지 표본으로 봅니다. h1이 없는 페이지처럼 사이트 전체 문제는 페이지마다 원인을 찾습니다.
+- 원인을 찾지 못하면 `sourceState: "not-found"`입니다. CMS에서 올린 내용이거나 CDN·서버 설정처럼 프로젝트 밖에서 정해지는 경우가 많습니다.
+- 운영 화면은 지금 소스와 다른 커밋일 수 있습니다.
+- 색 대비, 초점 표시, 스크립트가 그린 내용은 HTML로 알 수 없으므로 `devup_runtime_audit`로 확인합니다.
 
 ### `devup_ui_validate` — 심각도로 판정한다
 

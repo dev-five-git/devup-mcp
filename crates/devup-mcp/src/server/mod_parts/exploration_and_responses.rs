@@ -92,6 +92,8 @@ mod devup_skills_handler;
 mod devup_stack_diff_handler;
 #[path = "../handlers/devup_assets.rs"]
 mod devup_assets_handler;
+#[path = "../handlers/devup_site_check.rs"]
+mod devup_site_check_handler;
 #[path = "../handlers/devup_ui_validate.rs"]
 mod devup_ui_validate_handler;
 #[path = "../handlers/devup_visual_compare.rs"]
@@ -110,6 +112,7 @@ impl DevupServer {
             + Self::devup_stack_diff_router()
             + Self::devup_assets_router()
             + Self::devup_visual_compare_router()
+            + Self::devup_site_check_router()
             + Self::devup_feature_trace_router()
             + Self::devup_source_sync_router()
             + Self::devup_runtime_audit_router()
