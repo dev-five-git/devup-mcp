@@ -18,6 +18,8 @@ mod compact;
 pub mod delivery;
 #[path = "../design_drift.rs"]
 mod design_drift;
+#[path = "../design_values.rs"]
+mod design_values;
 #[path = "../diagnostics.rs"]
 mod diagnostics;
 #[path = "../export_record.rs"]

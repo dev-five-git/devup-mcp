@@ -102,8 +102,12 @@ impl DevupServer {
                 // A shared provider elsewhere in src answers for these files.
                 ("motion-without-reduced-motion", project_sources.iter().any(|file| devup_mcp_devup_ui::ui_validate::motion_quality::handles_reduced_motion(&file.content))),
             ].into_iter().filter_map(|(rule, handled)| handled.then_some(rule)).collect();
-            if !handled.is_empty() {
-                report.violations.retain(|finding| !handled.contains(&finding.rule));
+            let button_cursor = project_sources.iter().any(|file| devup_mcp_devup_ui::ui_validate::cursor::has_global_button_cursor(&file.content));
+            if !handled.is_empty() || button_cursor {
+                report.violations.retain(|finding| {
+                    !handled.contains(&finding.rule)
+                        && !(button_cursor && devup_mcp_devup_ui::ui_validate::cursor::answered_by_global(finding))
+                });
                 report.ok = report.violations.iter().all(|finding| {
                     finding.severity != devup_mcp_devup_ui::ui_validate::Severity::Error
                         && !(input.strict && finding.severity == devup_mcp_devup_ui::ui_validate::Severity::Warning)
@@ -213,6 +217,20 @@ impl DevupServer {
         }
         report.violations.extend(mismatched);
         relax_unbound_token_matches(&mut report.violations, &input);
+        let mut design_result = None;
+        if let Some(design) = &input.design_values {
+            let artifact = self.artifacts.get(&design.artifact_id).await;
+            let compared = design_values::run(
+                design,
+                artifact.as_ref().map(|artifact| &*artifact.payload),
+                &sources,
+            );
+            if compared.violations.iter().any(|finding| finding.severity == Severity::Error) {
+                report.ok = false;
+            }
+            report.violations.extend(compared.violations);
+            design_result = Some(compared.result);
+        }
         if input.strict {
             report.ok = report.violations.iter().all(|finding| {
                 !matches!(finding.severity, Severity::Error | Severity::Warning)
@@ -269,6 +287,9 @@ impl DevupServer {
             "themeAvailable": theme_available,
             "themeGuardrail": if scoped_tokens.is_some() { scoped_guardrail } else { theme_lookup.guardrail },
         });
+        if let Some(design) = design_result {
+            result["designValues"] = design;
+        }
         if input.section_coverage.is_some() {
             result["sectionCoverageVerification"] = json!({"sourceStructure":"Original source-map element/file mappings are compared where unambiguous.","nodeIdentity":"Source order is structural evidence only; extracted or reordered trees require updated mappings.","runtimeVerified":false,"renderedTargets":"Use semantic selectors in .devup/rendered-targets.json; no Figma attributes are required in JSX."});
         }

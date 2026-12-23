@@ -378,6 +378,12 @@ pub struct UiValidateInput {
     /// This is static JSX identity coverage, not proof of runtime visibility.
     #[serde(default)]
     pub section_coverage: Option<SectionCoverageInput>,
+    /// Compare Figma nodes with the implementation, property by property:
+    /// browser-computed values (measured) and icon/colour/typography/spacing
+    /// tokens in source (tokens). Send artifactId alone to get the collector
+    /// that measures the page. Unmatched nodes are unverified, never a pass.
+    #[serde(default)]
+    pub design_values: Option<super::design_values::DesignValuesInput>,
     /// Actual acquisition policies keyed by assetId, including public assetPath
     /// and effectsBaked. Missing baking evidence remains unverified.
     #[serde(default)]

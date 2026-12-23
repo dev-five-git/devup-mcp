@@ -1,6 +1,6 @@
 /// A compared property value: a length or number, or a colour/family string.
 #[derive(Debug, Clone, PartialEq)]
-enum Prop {
+pub(super) enum Prop {
     Num(f64),
     Text(String),
 }
@@ -63,7 +63,11 @@ fn category(property: &str) -> &'static str {
         .iter()
         .find(|(name, _)| *name == property)
         .map(|(_, c)| *c)
-        .unwrap_or("other")
+        .unwrap_or(match property {
+            "lineWidth" | "lineColor" => "border",
+            _ if property.starts_with("border") => "border",
+            _ => "other",
+        })
 }
 
 /// The compared properties an unreadable snapshot field would have produced.
@@ -109,7 +113,7 @@ fn snapshot_props(style: &StyleSnapshot) -> BTreeMap<&'static str, Prop> {
 }
 
 /// The first visible solid paint as #rrggbbaa.
-fn solid_paint(paints: Option<&Value>) -> Option<String> {
+pub(super) fn solid_paint(paints: Option<&Value>) -> Option<String> {
     let paint = array(paints?).iter().find(|p| p["visible"] != false)?;
     if paint["type"] != "SOLID" {
         return None;
@@ -166,7 +170,10 @@ fn font_weight_from_style(style: &str) -> Option<f64> {
 
 /// The design values of one node, read from the cached snapshot. Unreadable
 /// fields and missing nodes are reported by `collect_gaps`.
-fn design_from_snapshot(payload: &CollectedPayload, node_id: &str) -> BTreeMap<&'static str, Prop> {
+pub(super) fn design_from_snapshot(
+    payload: &CollectedPayload,
+    node_id: &str,
+) -> BTreeMap<&'static str, Prop> {
     let mut props = BTreeMap::new();
     let Some(node) = payload.snapshot.nodes.get(node_id) else {
         return props;
@@ -322,7 +329,7 @@ fn first_family(value: &str) -> String {
 
 /// Compare every design property with the implementation. A property the
 /// implementation did not measure is `not-measured`, never a match.
-fn compare_props(
+pub(super) fn compare_props(
     design: &BTreeMap<&'static str, Prop>,
     implementation: &BTreeMap<&'static str, Prop>,
     tolerance: f64,
@@ -339,10 +346,12 @@ fn compare_props(
             row["implementation"] = actual.to_json();
             let (matched, detail) = match (expected, actual) {
                 (Prop::Num(a), Prop::Num(b)) => {
-                    let limit = if *name == "fontWeight" {
-                        0.0
-                    } else {
-                        tolerance
+                    let limit = match *name {
+                        "fontWeight" => 0.0,
+                        // Real tracking is a fraction of a pixel, so the
+                        // geometry tolerance would accept every one of them.
+                        "letterSpacing" => tolerance.min(0.05),
+                        _ => tolerance,
                     };
                     let delta = b - a;
                     row["delta"] = json!((delta * 1000.0).round() / 1000.0);
