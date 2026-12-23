@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use devup_mcp_devup_ui::{
     codegen::{CodegenOptions, generate_component},
+    theme::ProjectTheme,
     ui_validate::{
         Severity, Violation,
         design_tokens::{TokenKind, TokenScope, compare_tokens},
@@ -65,9 +66,12 @@ pub struct DesignTokenCheck {
     /// The supplied or read source that implements the node; may be omitted with a single source.
     #[serde(default)]
     pub path: Option<String>,
-    /// The function or const component inside that source; the whole source when omitted.
+    /// The function or const component inside that source. Without component or line the whole source is searched, and values the node does not have are not reported.
     #[serde(default)]
     pub component: Option<String>,
+    /// 1-based line in the opening tag of the element that draws the node, for a part of a larger component.
+    #[serde(default)]
+    pub line: Option<usize>,
     /// The state this node draws: default, hover, active, focus, disabled, selected, open.
     #[serde(default)]
     pub state: Option<String>,
@@ -196,8 +200,9 @@ fn children<'a>(payload: &'a CollectedPayload, id: &str) -> Vec<&'a RawNode> {
         .collect()
 }
 
-/// A vector, or a wrapper of nothing but vectors: an icon is one asset, which
-/// the token comparison judges by its file.
+/// A vector, or a wrapper of nothing but vectors: an icon is one asset. Its box
+/// is compared here; its file and colour are the token comparison's, because a
+/// page may draw it as an image or as a mask.
 fn is_icon(payload: &CollectedPayload, node: &RawNode, depth: usize) -> bool {
     if is_vector(node) {
         return true;
@@ -219,10 +224,12 @@ fn required(payload: &CollectedPayload, root: &str) -> Vec<String> {
         let Some(node) = payload.snapshot.nodes.get(&id) else {
             continue;
         };
-        if !shown(node) || is_icon(payload, node, 0) || !seen.insert(id.clone()) {
+        if !shown(node) || !seen.insert(id.clone()) {
             continue;
         }
-        pending.extend(children(payload, &id).iter().rev().map(|n| n.id.clone()));
+        if !is_icon(payload, node, 0) {
+            pending.extend(children(payload, &id).iter().rev().map(|n| n.id.clone()));
+        }
         found.push(id);
     }
     found
@@ -275,6 +282,10 @@ fn styles(payload: &CollectedPayload, node: &RawNode, measured: &MeasuredNode) -
     if let Some(bounds) = measured.bounds {
         code.insert("width", Prop::Num(bounds.width));
         code.insert("height", Prop::Num(bounds.height));
+    }
+    if is_icon(payload, node, 0) {
+        design.retain(|name, _| matches!(*name, "width" | "height"));
+        return (design, code);
     }
     for name in ["color", "backgroundColor", "fontFamily"] {
         if let Some(value) = style(name) {
@@ -412,6 +423,7 @@ fn placement(
     payload: &CollectedPayload,
     node: &RawNode,
     boxes: &BTreeMap<&str, MeasuredBox>,
+    tolerance: f64,
 ) -> Vec<(&'static str, String, f64, f64)> {
     let nodes = &payload.snapshot.nodes;
     let (Some(own), Some(drawn)) = (boxes.get(node.id.as_str()), design_box(node)) else {
@@ -428,11 +440,31 @@ fn placement(
         .rev()
         .filter(|item| !absolute(item) && !absolute(node))
         .find_map(|item| Some((*item, *boxes.get(item.id.as_str())?, design_box(item)?)));
+    let hugs = |node: &RawNode| {
+        node.node_type == "TEXT"
+            || node.typed_view().string("layoutSizingHorizontal") == Some("HUG")
+    };
     if let Some((item, measured, designed)) = previous {
-        return distance(designed, drawn)
-            .map(|(axis, wanted)| (axis, item.id.clone(), wanted, along(axis, measured, *own)))
-            .into_iter()
-            .collect();
+        let Some((axis, wanted)) = distance(designed, drawn) else {
+            return Vec::new();
+        };
+        let actual = along(axis, measured, *own);
+        // Pinned to the far side of its row, a node keeps that inset while the
+        // label before it is as wide as its glyphs. A row that hugs its content
+        // keeps the inset whatever the gap, so there the gap is what counts.
+        if axis == "spaceBefore"
+            && (actual - wanted).abs() > tolerance
+            && hugs(item)
+            && let Some(outer) = nodes.get(parent).filter(|outer| !hugs(outer))
+            && let (Some(row), Some(design_row)) = (boxes.get(parent), design_box(outer))
+        {
+            let inset = |row: &MeasuredBox, own: &MeasuredBox| row.x + row.width - own.x - own.width;
+            let (wanted, actual) = (inset(&design_row, &drawn), inset(row, own));
+            if (actual - wanted).abs() <= tolerance {
+                return vec![("insetRight", outer.id.clone(), wanted, actual)];
+            }
+        }
+        return vec![(axis, item.id.clone(), wanted, actual)];
     }
     let mut ancestor = nodes.get(parent);
     let mut steps = 0;
@@ -501,9 +533,20 @@ fn compare_measured(rows: &mut Rows<'_>, input: &DesignValuesInput) {
             .filter(|item| item.count.unwrap_or(1) == 1)
             .filter_map(|item| Some((item.node_id.as_str(), item.bounds?)))
             .collect::<BTreeMap<_, _>>();
+        // A root that hugs its text is as wide as its glyphs, not as the screen.
         let resized = boxes
             .get(root.as_str())
-            .zip(payload.snapshot.nodes.get(&root).and_then(design_box))
+            .zip(
+                payload
+                    .snapshot
+                    .nodes
+                    .get(&root)
+                    .filter(|node| {
+                        node.node_type != "TEXT"
+                            && node.typed_view().string("layoutSizingHorizontal") != Some("HUG")
+                    })
+                    .and_then(design_box),
+            )
             .filter(|(own, drawn)| (own.width - drawn.width).abs() > tolerance.max(1.0))
             .map(|(own, drawn)| (own.width, drawn.width));
         if let Some((own, drawn)) = resized {
@@ -532,7 +575,7 @@ fn compare_measured(rows: &mut Rows<'_>, input: &DesignValuesInput) {
             }
             let mut found = compare_props(&design, &code, tolerance);
             if resized.is_none() {
-                for (property, relative, wanted, actual) in placement(payload, node, &boxes) {
+                for (property, relative, wanted, actual) in placement(payload, node, &boxes, tolerance) {
                     let delta = actual - wanted;
                     let round = |value: f64| json!((value * 100.0).round() / 100.0);
                     found.push(json!({"property":property,"category":"spacing","design":round(wanted),
@@ -595,7 +638,15 @@ fn compare_measured(rows: &mut Rows<'_>, input: &DesignValuesInput) {
     }
 }
 
-fn compare_sources(rows: &mut Rows<'_>, checks: &[DesignTokenCheck], sources: &[(&str, &str)]) {
+/// The theme governing a source path, when one is known.
+pub(super) type ThemeOf<'a> = &'a dyn Fn(&str) -> Option<&'a ProjectTheme>;
+
+fn compare_sources(
+    rows: &mut Rows<'_>,
+    checks: &[DesignTokenCheck],
+    sources: &[(&str, &str)],
+    theme_of: ThemeOf<'_>,
+) {
     let payload = rows.payload;
     for check in checks {
         let id = check.node_id.as_str();
@@ -616,7 +667,12 @@ fn compare_sources(rows: &mut Rows<'_>, checks: &[DesignTokenCheck], sources: &[
             rows.unverified(id, Some(&state), Some("tokens"), "The node is not in this artifact; export it, or correct the id.");
             continue;
         }
-        let options = CodegenOptions::default().with_payload_tokens(payload);
+        // An instance otherwise exports as a reference that holds no value.
+        let options = CodegenOptions {
+            inline_instances: true,
+            ..CodegenOptions::default()
+        }
+        .with_payload_tokens(payload);
         let design = match generate_component(&payload.snapshot, id, &options) {
             Ok(design) => design,
             Err(error) => {
@@ -642,8 +698,10 @@ fn compare_sources(rows: &mut Rows<'_>, checks: &[DesignTokenCheck], sources: &[
             code,
             &TokenScope {
                 component: check.component.as_deref(),
+                line: check.line,
                 state: Some(&state),
                 conditions: check.conditions.clone(),
+                theme: theme_of(path),
             },
         );
         rows.compared += compared.compared;
@@ -706,6 +764,7 @@ pub(super) fn run(
     input: &DesignValuesInput,
     payload: Option<&CollectedPayload>,
     sources: &[(&str, &str)],
+    theme_of: ThemeOf<'_>,
 ) -> DesignValues {
     let unverified = |message: String| {
         violation(
@@ -739,7 +798,7 @@ pub(super) fn run(
         accepted: Vec::new(),
         violations: Vec::new(),
     };
-    compare_sources(&mut rows, &input.tokens, sources);
+    compare_sources(&mut rows, &input.tokens, sources, theme_of);
     if !input.measured.is_empty() {
         compare_measured(&mut rows, input);
     }

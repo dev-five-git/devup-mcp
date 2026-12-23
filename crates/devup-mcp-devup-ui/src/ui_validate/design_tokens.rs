@@ -17,6 +17,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 
 use crate::style_props::DEVUP_PRIMITIVE_ELEMENTS;
+use crate::theme::ProjectTheme;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -78,10 +79,14 @@ pub struct UnverifiedToken {
 pub struct TokenScope<'a> {
     /// A function or const component; the whole source when absent.
     pub component: Option<&'a str>,
+    /// 1-based line in the opening tag of the element that draws the node.
+    pub line: Option<usize>,
     /// `default`, `hover`, `active`, `focus`, `disabled`, `selected` or `open`.
     pub state: Option<&'a str>,
     /// Source text of a condition -> its value in this state (`open` -> true).
     pub conditions: BTreeMap<String, bool>,
+    /// The theme governing the source: two names for one value are the same.
+    pub theme: Option<&'a ProjectTheme>,
 }
 
 fn compact(text: &str) -> String {
@@ -104,7 +109,9 @@ struct Uses<'s> {
     source: &'s str,
     conditions: &'s BTreeMap<String, bool>,
     component: Option<&'s str>,
-    /// Depth inside the named component; always inside when none is named.
+    /// Start of the one element to read, when a line names it.
+    only: Option<u32>,
+    /// Depth inside the named component or element.
     inside: usize,
     found_component: bool,
     elements: usize,
@@ -388,10 +395,17 @@ impl<'a> Visit<'a> for Uses<'_> {
         self.inside -= usize::from(named);
     }
 
+    fn visit_jsx_element(&mut self, node: &JSXElement<'a>) {
+        let named = self.only == Some(node.span.start);
+        self.inside += usize::from(named);
+        walk::walk_jsx_element(self, node);
+        self.inside -= usize::from(named);
+    }
+
     fn visit_jsx_opening_element(&mut self, opening: &JSXOpeningElement<'a>) {
         let element = self.elements;
         self.elements += 1;
-        if self.component.is_some() && self.inside == 0 {
+        if (self.component.is_some() || self.only.is_some()) && self.inside == 0 {
             walk::walk_jsx_opening_element(self, opening);
             return;
         }
@@ -451,6 +465,42 @@ impl<'a> Visit<'a> for Uses<'_> {
     }
 }
 
+/// The element whose opening tag holds a line: the first to start on it, else
+/// the innermost tag spanning it.
+fn element_at(program: &Program<'_>, source: &str, line: usize) -> Option<u32> {
+    struct Tags(Vec<Span>);
+    impl<'a> Visit<'a> for Tags {
+        fn visit_jsx_element(&mut self, node: &JSXElement<'a>) {
+            self.0.push(Span::new(
+                node.span.start,
+                node.opening_element.span.end,
+            ));
+            walk::walk_jsx_element(self, node);
+        }
+    }
+    let mut tags = Tags(Vec::new());
+    tags.visit_program(program);
+    let line_of = |at: u32| {
+        source
+            .get(..at as usize)
+            .unwrap_or("")
+            .bytes()
+            .filter(|byte| *byte == b'\n')
+            .count()
+            + 1
+    };
+    tags.0
+        .iter()
+        .find(|span| line_of(span.start) == line)
+        .or_else(|| {
+            tags.0
+                .iter()
+                .filter(|span| (line_of(span.start)..=line_of(span.end)).contains(&line))
+                .min_by_key(|span| span.end - span.start)
+        })
+        .map(|span| span.start)
+}
+
 struct Read {
     uses: Vec<Use>,
     opaque: Vec<String>,
@@ -462,12 +512,22 @@ fn read(source: &str, scope: &TokenScope<'_>) -> Result<Read, String> {
     if parsed.panicked || !parsed.diagnostics.is_empty() {
         return Err("the source does not parse".into());
     }
+    let only = match scope.line {
+        None => None,
+        Some(line) => Some(
+            element_at(&parsed.program, source, line)
+                .ok_or_else(|| format!("no JSX element opens on line {line}"))?,
+        ),
+    };
+    // The line already says which element; a component name adds nothing.
+    let component = scope.component.filter(|_| only.is_none());
     let mut uses = Uses {
         source,
         conditions: &scope.conditions,
-        component: scope.component,
+        component,
+        only,
         inside: 0,
-        found_component: scope.component.is_none(),
+        found_component: component.is_none(),
         elements: 0,
         uses: Vec::new(),
         opaque: Vec::new(),
@@ -502,7 +562,123 @@ fn read(source: &str, scope: &TokenScope<'_>) -> Result<Read, String> {
     })
 }
 
-fn same(kind: TokenKind, a: &str, b: &str) -> bool {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Relation {
+    Same,
+    /// Equal in everything the theme states, with a font family it does not.
+    FamilyUnknown,
+    Different,
+}
+
+/// Two typography tokens, compared in px at their own font size.
+fn typography(a: &serde_json::Value, b: &serde_json::Value) -> Relation {
+    if a == b {
+        return Relation::Same;
+    }
+    let number = |value: &serde_json::Value| {
+        value.as_f64().or_else(|| {
+            let text = value.as_str()?.trim();
+            text.strip_suffix("px").unwrap_or(text).parse().ok()
+        })
+    };
+    // A bare line height and an em or percent length scale with the size.
+    let length = |style: &serde_json::Value, field: &str| -> Option<f64> {
+        let size = number(&style["fontSize"])?;
+        let value = &style[field];
+        if let Some(text) = value.as_str().map(str::trim) {
+            if let Some(em) = text.strip_suffix("em") {
+                return em.parse::<f64>().ok().map(|em| em * size);
+            }
+            if let Some(percent) = text.strip_suffix('%') {
+                return percent.parse::<f64>().ok().map(|p| p / 100.0 * size);
+            }
+            if text == "normal" && field == "letterSpacing" {
+                return Some(0.0);
+            }
+        }
+        if value.is_null() && field == "letterSpacing" {
+            return Some(0.0);
+        }
+        let bare = value.is_number() || value.as_str().is_some_and(|text| !text.ends_with("px"));
+        number(value).map(|n| if bare && field == "lineHeight" { n * size } else { n })
+    };
+    let close = |a: Option<f64>, b: Option<f64>| matches!((a, b), (Some(a), Some(b)) if (a - b).abs() < 0.05);
+    let metrics = close(number(&a["fontSize"]), number(&b["fontSize"]))
+        && close(number(&a["fontWeight"]), number(&b["fontWeight"]))
+        && close(length(a, "lineHeight"), length(b, "lineHeight"))
+        && close(length(a, "letterSpacing"), length(b, "letterSpacing"));
+    if !metrics {
+        return Relation::Different;
+    }
+    let family = |style: &serde_json::Value| {
+        style["fontFamily"].as_str().map(|text| {
+            text.split(',')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .trim_matches(['"', '\''])
+                .to_ascii_lowercase()
+        })
+    };
+    match (family(a), family(b)) {
+        (Some(a), Some(b)) if a == b => Relation::Same,
+        (Some(a), Some(b)) if !a.starts_with("var(") && !b.starts_with("var(") => {
+            Relation::Different
+        }
+        _ => Relation::FamilyUnknown,
+    }
+}
+
+/// Whether two spellings are one value in the theme. A design system names the
+/// same grey `textSub` and `editorTextSub`; calling that a difference would
+/// report code that draws exactly what the node draws.
+fn aliases(kind: TokenKind, a: &str, b: &str, theme: &ProjectTheme) -> Relation {
+    fn hex(value: &str) -> String {
+        let value = value.trim().to_ascii_lowercase();
+        match value.strip_prefix('#') {
+            Some(digits) if matches!(digits.len(), 3 | 4) => {
+                format!("#{}", digits.chars().flat_map(|c| [c, c]).collect::<String>())
+            }
+            _ => value,
+        }
+    }
+    let in_modes = |modes: &BTreeMap<String, BTreeMap<String, serde_json::Value>>| {
+        let (a, b) = (a.trim_start_matches('$'), b.trim_start_matches('$'));
+        let mut shared = modes
+            .values()
+            .filter_map(|tokens| Some((tokens.get(a)?, tokens.get(b)?)))
+            .peekable();
+        // A token missing from a mode falls back there, so both must fall back.
+        let everywhere = modes
+            .values()
+            .all(|tokens| tokens.contains_key(a) == tokens.contains_key(b));
+        shared.peek().is_some()
+            && everywhere
+            && shared.all(|(a, b)| match (a.as_str(), b.as_str()) {
+                (Some(a), Some(b)) => hex(a) == hex(b),
+                _ => a == b,
+            })
+    };
+    let tokens = a.starts_with('$') && b.starts_with('$');
+    let equal = match kind {
+        TokenKind::Icon => false,
+        TokenKind::Color => tokens && in_modes(&theme.colors),
+        TokenKind::Spacing => tokens && in_modes(&theme.length),
+        TokenKind::Typography => {
+            return match (theme.typography.get(a), theme.typography.get(b)) {
+                (Some(a), Some(b)) => typography(a, b),
+                _ => Relation::Different,
+            };
+        }
+    };
+    if equal {
+        Relation::Same
+    } else {
+        Relation::Different
+    }
+}
+
+fn same_file_or_name(kind: TokenKind, a: &str, b: &str) -> bool {
     let file = |path: &str| {
         path.split(['?', '#'])
             .next()
@@ -523,6 +699,18 @@ pub fn compare_tokens(
     scope: &TokenScope<'_>,
 ) -> TokenComparison {
     let mut result = TokenComparison::default();
+    let relation = |kind: TokenKind, a: &str, b: &str| {
+        if same_file_or_name(kind, a, b) {
+            return Relation::Same;
+        }
+        scope
+            .theme
+            .map_or(Relation::Different, |theme| aliases(kind, a, b, theme))
+    };
+    let same = |kind: TokenKind, a: &str, b: &str| relation(kind, a, b) == Relation::Same;
+    // Without a scope the source also draws things this node does not.
+    let scoped = scope.component.is_some() || scope.line.is_some();
+    let mut elsewhere = 0;
     let sides = read(design, design_scope)
         .map_err(|reason| format!("Design export: {reason}."))
         .and_then(|design| {
@@ -541,6 +729,14 @@ pub fn compare_tokens(
             return result;
         }
     };
+    if design.uses.is_empty() {
+        result.unverified.push(UnverifiedToken {
+            kind: None,
+            design: None,
+            reason: "The node's export uses no icon, colour, typography or spacing value, so nothing was compared.".into(),
+        });
+        return result;
+    }
     for kind in [
         TokenKind::Icon,
         TokenKind::Color,
@@ -566,7 +762,11 @@ pub fn compare_tokens(
             let drawn = item
                 .values
                 .iter()
-                .any(|value| wanted.iter().any(|(known, _)| same(kind, known, value)));
+                .any(|value| {
+                    wanted
+                        .iter()
+                        .any(|(known, _)| relation(kind, known, value) != Relation::Different)
+                });
             if !drawn
                 && let Some(value) = item.values.first()
                 && !extra.iter().any(|(known, _)| same(kind, known, value))
@@ -589,10 +789,27 @@ pub fn compare_tokens(
                 }
                 continue;
             }
+            if let Some(near) = written
+                .iter()
+                .flat_map(|item| &item.values)
+                .find(|other| relation(kind, value, other) == Relation::FamilyUnknown)
+            {
+                result.unverified.push(UnverifiedToken {
+                    kind: Some(kind),
+                    design: Some(value.to_owned()),
+                    reason: format!(
+                        "The implementation uses {near}, which has the same size, weight, line height and letter-spacing but takes its font family from a CSS variable; measure the family in the browser."
+                    ),
+                });
+                continue;
+            }
+            // In a whole file any leftover value could be the wrong one, so a
+            // pair is named only when there is a single candidate.
             let pair = extra
                 .iter()
                 .position(|(_, item)| item.property == source.property)
                 .or((!extra.is_empty()).then_some(0))
+                .filter(|_| scoped || extra.len() == 1)
                 .map(|at| extra.remove(at));
             if pair.is_none() && !code.opaque.is_empty() {
                 result.unverified.push(UnverifiedToken {
@@ -624,6 +841,10 @@ pub fn compare_tokens(
             });
         }
         // A value the node never draws, beside every one it does.
+        if !scoped {
+            elsewhere += extra.len();
+            continue;
+        }
         result
             .differences
             .extend(extra.into_iter().map(|(value, item)| TokenDifference {
@@ -634,6 +855,16 @@ pub fn compare_tokens(
                 design_element: None,
                 byte_range: Some([item.span.start as usize, item.span.end as usize]),
             }));
+    }
+    // A right value elsewhere in the file would hide a wrong one here.
+    if elsewhere > 0 {
+        result.unverified.push(UnverifiedToken {
+            kind: None,
+            design: None,
+            reason: format!(
+                "The source also uses {elsewhere} values this node does not have, so it is not known which element draws the node; set line or component."
+            ),
+        });
     }
     result
 }

@@ -42,10 +42,11 @@ fn a_similar_icon_and_another_colour_are_one_difference_each() {
 
 #[test]
 fn one_wrong_use_beside_a_right_one_is_still_reported() {
-    let found = compare(
-        &SORT.replace("bg=\"$textSub\"", "bg=\"$text\""),
-        &TokenScope::default(),
-    );
+    let named = TokenScope {
+        component: Some("Sort"),
+        ..Default::default()
+    };
+    let found = compare(&SORT.replace("bg=\"$textSub\"", "bg=\"$text\""), &named);
     assert_eq!(kinds(&found), [TokenKind::Color]);
     assert_eq!(found.differences[0].design, None);
     assert_eq!(found.differences[0].implementation.as_deref(), Some("$text"));
@@ -91,6 +92,7 @@ fn a_hover_style_answers_for_hover_and_not_for_rest() {
         &code,
         &TokenScope {
             state: Some("hover"),
+            component: Some("Sort"),
             ..Default::default()
         },
     );
@@ -122,5 +124,112 @@ fn only_the_named_component_is_read() {
         ..Default::default()
     };
     assert!(compare(&code, &named).differences.is_empty());
-    assert_eq!(compare(&code, &TokenScope::default()).differences.len(), 1);
+    let other = TokenScope {
+        component: Some("Other"),
+        ..Default::default()
+    };
+    let found = compare(&code, &other);
+    assert!(found.differences.iter().any(|item| item.implementation.as_deref() == Some("$error")));
+    assert_eq!(compare(&code, &TokenScope::default()).unverified.len(), 1);
+}
+
+/// Braillify Studio's toolbar: one button inside a larger component, using
+/// that editor's own names for the design's values.
+const TOOLBAR: &str = r#"export function Toolbar({ open, align }) { return (
+  <Flex bg="$editorInnerBg" gap="12px">
+    <Box bg="$editorError" maskImage="url(/pencil.svg)" />
+    <Button
+      _active={{ bg: '$editorGray200' }}
+      color={open ? '$editorText' : '$editorTextSub'}
+      gap="4px"
+      typography="editorCaptionMed"
+    >
+      {align}
+      <Box bg="$editorCaption" boxSize="16px" maskImage="url(/editor-tools/triangle.svg)" />
+    </Button>
+  </Flex>
+); }"#;
+
+const ALIGN: &str = r#"export function Align() { return (
+  <Center gap="4px">
+    <Text color="$textSub" typography="captionMed">Left</Text>
+    <Box bg="$caption" boxSize="16px" maskImage="url(/icons/triangle.svg)" />
+  </Center>
+); }"#;
+
+fn theme(family: &str) -> crate::theme::ProjectTheme {
+    crate::theme::parse_project_theme(&format!(
+        r##"{{"theme":{{"colors":{{
+            "light":{{"textSub":"#555A68","editorTextSub":"#555a68","caption":"#6E717C","editorCaption":"#6e717c","text":"#23262C","editorText":"#23262c"}},
+            "dark":{{"textSub":"#AEB3BC","editorTextSub":"#aeb3bc","caption":"#9A9DA8","editorCaption":"#9a9da8","text":"#FFF","editorText":"#ffffff"}}}},
+            "typography":{{"captionMed":{{"fontFamily":"Spoqa","fontWeight":500,"fontSize":"14px","lineHeight":1.5,"letterSpacing":"-0.01em"}},
+            "editorCaptionMed":{{"fontFamily":"{family}","fontWeight":500,"fontSize":"14px","lineHeight":"21px","letterSpacing":"-0.01em"}}}}}}}}"##
+    ))
+    .unwrap()
+}
+
+fn toolbar(code: &str, theme: &crate::theme::ProjectTheme, line: Option<usize>) -> TokenComparison {
+    let scope = TokenScope {
+        line,
+        conditions: [("open".to_owned(), false)].into(),
+        theme: Some(theme),
+        ..Default::default()
+    };
+    compare_tokens(ALIGN, &TokenScope::default(), code, &scope)
+}
+
+#[test]
+fn another_name_for_the_same_value_is_not_a_difference() {
+    let theme = theme("Spoqa, sans-serif");
+    let found = toolbar(TOOLBAR, &theme, Some(4));
+    assert!(found.differences.is_empty() && found.unverified.is_empty(), "{found:?}");
+    // Any line of the opening tag names the same button.
+    assert!(toolbar(TOOLBAR, &theme, Some(7)).differences.is_empty());
+
+    let wrong = TOOLBAR
+        .replace("open ? '$editorText' : '$editorTextSub'", "'$editorText'")
+        .replace("/editor-tools/triangle.svg", "/editor-header/caretsm.svg");
+    let found = toolbar(&wrong, &theme, Some(4));
+    assert_eq!(kinds(&found), [TokenKind::Icon, TokenKind::Color], "{found:?}");
+    assert_eq!(found.differences[1].design.as_deref(), Some("$textSub"));
+    assert_eq!(found.differences[1].implementation.as_deref(), Some("$editorText"));
+}
+
+#[test]
+fn names_that_agree_in_one_mode_only_stay_different() {
+    let source = r##"{"theme":{"colors":{"light":{"textSub":"#555","editorTextSub":"#555555"},"dark":{"textSub":"#AAA","editorTextSub":"#BBB"}}}}"##;
+    let theme = crate::theme::parse_project_theme(source).unwrap();
+    let found = toolbar(TOOLBAR, &theme, Some(4));
+    assert!(found.differences.iter().any(|item| item.design.as_deref() == Some("$textSub")));
+}
+
+#[test]
+fn a_font_family_from_a_css_variable_is_unverified() {
+    let found = toolbar(TOOLBAR, &theme("var(--editor-font), sans-serif"), Some(4));
+    assert!(found.differences.is_empty(), "{found:?}");
+    assert_eq!(found.unverified.len(), 1);
+    assert_eq!(found.unverified[0].kind, Some(TokenKind::Typography));
+    let other = toolbar(TOOLBAR, &theme("Inter"), Some(4));
+    assert_eq!(kinds(&other), [TokenKind::Typography]);
+}
+
+#[test]
+fn a_whole_file_reports_only_what_the_node_is_missing() {
+    let theme = theme("Spoqa");
+    let right = toolbar(TOOLBAR, &theme, None);
+    assert!(right.differences.is_empty());
+    // Another element could own the right value, so this is not a match.
+    assert!(right.unverified[0].reason.contains("set line or component"));
+    let wrong = TOOLBAR.replace("/editor-tools/triangle.svg", "/caretsm.svg");
+    let found = toolbar(&wrong, &theme, None);
+    assert_eq!(kinds(&found), [TokenKind::Icon]);
+    // Two leftover icons: naming one of them would be a guess.
+    assert_eq!(found.differences[0].implementation, None);
+}
+
+#[test]
+fn an_export_without_values_or_a_line_without_an_element_is_unverified() {
+    let empty = compare_tokens("export const A = () => <Align />;", &TokenScope::default(), TOOLBAR, &TokenScope::default());
+    assert_eq!((empty.compared, empty.differences.len(), empty.unverified.len()), (0, 0, 1));
+    assert_eq!(toolbar(TOOLBAR, &theme("Spoqa"), Some(99)).unverified.len(), 1);
 }

@@ -50,13 +50,16 @@ fn sides(width: [&str; 4], color: &str, line: &str) -> Value {
 fn screen() -> Value {
     let mut list = sides(["1px"; 4], "rgb(153, 153, 153)", "dashed");
     list["borderTopLeftRadius"] = json!("8px");
+    // The icon is a mask over a coloured box, which is not the design's fill.
+    let icon = json!({"backgroundColor":"rgb(1, 2, 3)"});
     json!([
         {"nodeId":"1:1","count":1,"box":{"x":0,"y":0,"width":400,"height":300},"style":{}},
         {"nodeId":"1:2","count":1,"box":{"x":0,"y":0,"width":400,"height":40},
             "style":sides(["0px","0px","1px","0px"], "rgb(204, 204, 204)", "solid")},
         {"nodeId":"1:3","count":1,"box":{"x":0,"y":52,"width":400,"height":100},"style":list},
         {"nodeId":"1:4","count":1,"box":{"x":16,"y":68,"width":81.3,"height":24},
-            "style":{"color":"rgb(0, 0, 0)","fontFamily":"Pretendard, sans-serif","fontSize":"16px","fontWeight":"400","lineHeight":"24px","letterSpacing":"normal"}}
+            "style":{"color":"rgb(0, 0, 0)","fontFamily":"Pretendard, sans-serif","fontSize":"16px","fontWeight":"400","lineHeight":"24px","letterSpacing":"normal"}},
+        {"nodeId":"1:5","count":1,"box":{"x":360,"y":68,"width":16,"height":16},"style":icon}
     ])
 }
 
@@ -67,6 +70,7 @@ fn faulty() -> Value {
     screen[1]["style"]["borderBottomWidth"] = json!("0px");
     screen[2]["box"]["y"] = json!(64);
     screen[3]["box"]["y"] = json!(80);
+    screen[4]["box"]["y"] = json!(80);
     for side in ["Top", "Right", "Bottom", "Left"] {
         screen[2]["style"][format!("border{side}Color")] = json!("rgb(204, 204, 204)");
     }
@@ -77,7 +81,7 @@ fn faulty() -> Value {
 fn compare(input: Value, sources: &[(&str, &str)]) -> DesignValues {
     let mut input = input;
     input["artifactId"] = json!("a");
-    run(&serde_json::from_value(input).unwrap(), Some(&payload()), sources)
+    run(&serde_json::from_value(input).unwrap(), Some(&payload()), sources, &|_| None)
 }
 
 fn listed(result: &Value) -> Vec<(String, String)> {
@@ -124,7 +128,7 @@ fn the_four_reported_faults_are_four_differences_and_the_fixed_screen_has_none()
 #[test]
 fn a_node_without_a_counterpart_is_unverified_and_never_a_match() {
     let mut measured = screen();
-    measured.as_array_mut().unwrap().pop();
+    measured.as_array_mut().unwrap().truncate(3);
     measured[1] = json!({"nodeId":"1:2","count":2});
     let found = compare(json!({"measured": measured}), &[]);
     assert_eq!(found.result["status"], "unverified");
@@ -134,8 +138,8 @@ fn a_node_without_a_counterpart_is_unverified_and_never_a_match() {
         .iter()
         .map(|row| row["nodeName"].as_str().unwrap())
         .collect::<Vec<_>>();
-    // The icon is one asset; its file is the token comparison's to judge.
-    assert_eq!(names, ["Tabs", "Title"]);
+    // The icon counts once, by its own box, and its vectors do not.
+    assert_eq!(names, ["Tabs", "Title", "Chevron"]);
     assert_eq!(found.violations.len(), 1);
     assert_eq!(found.violations[0].rule, "design-unverified");
 }
@@ -168,7 +172,7 @@ fn another_width_leaves_the_layout_unverified() {
 #[test]
 fn no_artifact_or_no_values_is_not_a_pass() {
     let input: DesignValuesInput = serde_json::from_value(json!({"artifactId":"gone"})).unwrap();
-    assert_eq!(run(&input, None, &[]).violations.len(), 1);
+    assert_eq!(run(&input, None, &[], &|_| None).violations.len(), 1);
     let empty = compare(json!({}), &[]);
     assert_eq!(empty.result["status"], "unverified");
     assert!(empty.result["collector"].as_str().unwrap().contains("getComputedStyle"));
@@ -190,4 +194,60 @@ fn a_nodes_exported_colour_is_held_against_the_source() {
         found.result
     );
     assert_eq!(compare(check, &[("src/Other.tsx", code), ("src/B.tsx", code)]).result["status"], "unverified");
+}
+
+#[test]
+fn an_instance_is_compared_by_what_it_draws() {
+    let mut payload = payload();
+    for value in [
+        json!({"id":"5:1","type":"INSTANCE","fields":{"name":"Align","mainComponentId":"6:1","width":90,"height":33,"layoutMode":"HORIZONTAL","itemSpacing":4,
+            "absoluteBoundingBox":{"x":0,"y":0,"width":90,"height":33},"childrenIds":["5:2"]}}),
+        json!({"id":"5:2","type":"TEXT","fields":{"name":"Label","parentId":"5:1","characters":"Left","width":50,"height":21,"fontSize":14,
+            "fontName":{"family":"Pretendard","style":"Medium"},"fills":grey(0.4),"absoluteBoundingBox":{"x":10,"y":6,"width":50,"height":21}}}),
+    ] {
+        let node = node(value);
+        payload.snapshot.nodes.insert(node.id.clone(), node);
+    }
+    let input: DesignValuesInput =
+        serde_json::from_value(json!({"artifactId":"a","tokens":[{"nodeId":"5:1","line":1}]})).unwrap();
+    let code = "export function A() { return <Flex gap=\"4px\"><Text color=\"#FF0000\">Left</Text></Flex>; }";
+    // Line 1 opens the Flex first.
+    let found = run(&input, Some(&payload), &[("", code)], &|_| None);
+    assert!(found.result["counts"]["compared"].as_u64().unwrap() > 0, "{}", found.result);
+    assert!(
+        found.result["differences"].as_array().unwrap().iter().any(|row| row["design"] == "#666" || row["design"] == "#666666"),
+        "{}",
+        found.result
+    );
+}
+
+#[test]
+fn a_button_as_wide_as_its_label_is_still_compared_with_its_icon_gap() {
+    let mut payload = payload();
+    payload.target.node_id = Some("7:1".into());
+    for value in [
+        json!({"id":"7:1","type":"INSTANCE","fields":{"name":"Align","width":95,"height":33,"layoutMode":"HORIZONTAL","itemSpacing":4,"layoutSizingHorizontal":"HUG",
+            "absoluteBoundingBox":{"x":0,"y":0,"width":95,"height":33},"childrenIds":["7:2","7:3"]}}),
+        json!({"id":"7:2","type":"TEXT","fields":{"name":"Label","parentId":"7:1","width":55,"height":21,"absoluteBoundingBox":{"x":10,"y":6,"width":55,"height":21}}}),
+        json!({"id":"7:3","type":"FRAME","fields":{"name":"Triangle","parentId":"7:1","width":16,"height":16,
+            "absoluteBoundingBox":{"x":69,"y":8.5,"width":16,"height":16},"childrenIds":["7:4"]}}),
+        json!({"id":"7:4","type":"VECTOR","fields":{"name":"Path","parentId":"7:3"}}),
+    ] {
+        let node = node(value);
+        payload.snapshot.nodes.insert(node.id.clone(), node);
+    }
+    // Another font renders the label two pixels narrower.
+    let spaces = |gap: f64| {
+        let input: DesignValuesInput = serde_json::from_value(json!({"artifactId":"a","measured":[
+            {"nodeId":"7:1","box":{"x":0,"y":0,"width":89.0 + gap,"height":33},"style":{}},
+            {"nodeId":"7:2","box":{"x":10,"y":6,"width":53,"height":21},"style":{"letterSpacing":"normal"}},
+            {"nodeId":"7:3","box":{"x":63.0 + gap,"y":8.5,"width":16,"height":16},"style":{}}
+        ]}))
+        .unwrap();
+        run(&input, Some(&payload), &[], &|_| None).result
+    };
+    assert_eq!(spaces(4.0)["status"], "match", "{}", spaces(4.0));
+    let wide = spaces(8.0);
+    assert_eq!(listed(&wide), [("Triangle".to_owned(), "spaceBefore".to_owned())], "{wide}");
+    assert_eq!(wide["differences"][0]["design"], 4.0);
 }
