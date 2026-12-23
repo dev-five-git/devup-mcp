@@ -1,7 +1,0 @@
-{
-  "changes": {
-    "Cargo.toml": "Patch"
-  },
-  "note": "designValues: read what component instances draw, treat two token names with one theme value as equal, point at one element by line, compare hug-width roots and icon spacing, and never report an empty comparison as checked",
-  "date": "2026-12-23T08:25:52.118000Z"
-}
