@@ -1,0 +1,7 @@
+{
+  "changes": {
+    "Cargo.toml": "Minor"
+  },
+  "note": "devup_site_check: check a served homepage with devup-access-checker, judge which findings are problems and how much they matter, and find the files and lines that cause them",
+  "date": "2026-12-23T10:01:33.367000Z"
+}

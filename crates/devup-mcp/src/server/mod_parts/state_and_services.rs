@@ -89,6 +89,8 @@ mod screenshot_observations;
 mod section_checklist;
 #[path = "../self_update.rs"]
 pub mod self_update;
+#[path = "../site_check.rs"]
+mod site_check;
 #[path = "../skills.rs"]
 mod skills;
 #[cfg(test)]
