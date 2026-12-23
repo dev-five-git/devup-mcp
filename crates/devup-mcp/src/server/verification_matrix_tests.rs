@@ -126,6 +126,15 @@ async fn states_are_grouped_and_missing_or_static_states_are_never_a_pass() {
 }
 
 #[tokio::test]
+async fn an_inherited_letter_spacing_is_not_within_the_geometry_tolerance() {
+    let run = Run::new();
+    let m = run.matrix(json!({"stateChecks":[
+        {"target":"Title","state":"default","design":{"letterSpacing":0},"implementation":{"letterSpacing":-0.32},"implementationSource":"browser"}
+    ]})).await;
+    assert_eq!(state(&m, "Title", "default")["verdict"], "failed");
+}
+
+#[tokio::test]
 async fn mismatches_fail_with_property_deltas_and_ask_for_a_capture() {
     let run = Run::new();
     let mut values = button_values();

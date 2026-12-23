@@ -969,12 +969,13 @@ snapshot에 없는 목적지(legacy 경로, 다중 루트 요청)는 조용히 �
 | `layoutRisks[]` | 폭이 바뀌면 드러나는 정적 레이아웃 위험(`anchor-mismatch`, `right-aligned-but-held-left`, `centered-but-held-left`, `fixed-length-line-mask`) |
 | `verificationScope` | 정적으로 검사한 것(`static`: 실행한 규칙, 토큰 검사 여부, layout 검사와 `referenceWidth`)과 렌더하지 않은 것(`runtime.state: "not-performed"`) |
 | `sourceMapLink` | `sourceMap`을 넘겼을 때만. `linked`(`linkedViolations`, `unlinkedViolations`) 또는 `unavailable` |
+| `designValues` | `designValues`를 넘겼을 때만. `status`(`match`·`different`·`unverified`), `differences[]`, `unverified[]`, `accepted[]`, `unusedExceptions[]`, `counts` |
 
-규칙은 **두 갈래**입니다. 앞의 여섯은 `tsx` 하나만 줘도 돌고, 뒤의 다섯은 `files` 번들로 줄 때만 돕니다 — 파일 경로와 파일 사이의 관계를 봐야 판정할 수 있기 때문입니다.
+규칙은 **두 갈래**입니다. 앞의 일곱은 `tsx` 하나만 줘도 돌고, 뒤의 다섯은 `files` 번들로 줄 때만 돕니다 — 파일 경로와 파일 사이의 관계를 봐야 판정할 수 있기 때문입니다.
 
 | 갈래 | 규칙 |
 |---|---|
-| 항상 | `invalid-syntax`, `unknown-token`, `hardcoded-color`, `hardcoded-length`, `unknown-prop`, `runtime-value` |
+| 항상 | `invalid-syntax`, `unknown-token`, `hardcoded-color`, `hardcoded-length`, `unknown-prop`, `runtime-value`, `missing-cursor` |
 | `files` 번들에서만 | `file-placement`, `one-component-per-file`, `client-boundary`, `inline-style`, `react-query-states` |
 
 `file-placement`는 **프레임워크가 강제하는 파일을 면제합니다.** `app/layout.tsx`에 default export가 없으면 빌드가 깨지므로, 그걸 지적하는 것은 따를 수 없는 권고이고 warning이라 `strict: true`에서 멀쩡한 Next.js 앱을 탈락시켰습니다. 면제 대상은 App Router의 segment 파일(`page`, `layout`, `loading`, `error`, `global-error`, `not-found`, `template`, `default`)과 metadata·이미지 규약(`sitemap`, `robots`, `manifest`, `icon`, `apple-icon`, `opengraph-image`, `twitter-image`), Pages Router의 `_app`·`_document`, 그리고 `middleware`입니다. **그 이름이 예약된 디렉터리 안에서만** 면제되므로 `src/components/error.tsx`는 여전히 일반 모듈로 판정합니다.
@@ -986,6 +987,33 @@ snapshot에 없는 목적지(legacy 경로, 다중 루트 요청)는 조용히 �
 **`tsx`도 `files`도 주지 않은 호출은 거절합니다.** 예전에는 빈 문자열을 검증해 `ok: true`, `okReason: "clean"`을 돌려줬는데, 보낸 적도 없는 코드가 통과한 것처럼 읽혔습니다.
 
 `clean`과 `clean-unverified-tokens`는 다릅니다. 앞은 검사했고 문제가 없었다는 뜻이고, **뒤는 위반이 없었지만 `devup.json`을 찾지 못해 이 코드가 쓴 `$token`을 애초에 검사하지 못했다는 뜻**입니다.
+
+#### 누를 수 있는 요소의 커서
+
+`missing-cursor`는 `as="button"`이거나 `onClick`이 있는 devup-ui 요소에 커서가 없으면 경고합니다. 브라우저도 `resetCss()`도 버튼에 커서를 주지 않습니다. `cursor`, `css({ cursor })`, `_hover`의 커서, `globalCss`의 버튼 규칙이 있으면 경고하지 않고, 링크·입력칸·공용 컴포넌트·읽을 수 없는 클래스도 경고하지 않습니다.
+
+#### 시안과 구현의 속성값 비교 (`designValues`)
+
+토큰과 구조 검사는 값이 **존재하는지**만 봅니다. 공용 컴포넌트로 옮긴 화면이 시안과 **같은지**는 `designValues`로 확인합니다. `devup_figma_export`의 `artifactId`가 필요합니다.
+
+- `measured`: 브라우저에서 잰 계산값을 노드별로 비교합니다. `artifactId`만 보내면 측정 함수 `collector`를 돌려주므로, 시안과 같은 폭에서 `page.evaluate(collector, [{ nodeId, selector }])`로 실행한 결과를 그대로 넘깁니다. 간격은 앞 형제와의 거리로 비교합니다.
+- `tokens`: 노드가 쓰는 아이콘 경로와 색·타이포·간격 토큰을 소스와 비교합니다. `path`와 `component`로 구현 위치를, `state`와 `conditions`(`{ "open": true }`)로 상태를 지정합니다.
+- `exceptions`: 의도한 차이를 노드·속성·이유로 적습니다. `property: "*"`는 노드 전체를 뜻합니다.
+
+```json
+{
+  "projectRoot": "/path/to/app",
+  "paths": ["src/components/SortButton.tsx"],
+  "designValues": {
+    "artifactId": "…",
+    "tokens": [{ "nodeId": "2056:64201", "path": "src/components/SortButton.tsx", "state": "open", "conditions": { "open": true } }],
+    "measured": [{ "nodeId": "10:3", "count": 1, "box": { "x": 0, "y": 64, "width": 400, "height": 100 }, "style": { "letterSpacing": "-0.32px" } }],
+    "exceptions": [{ "nodeId": "10:3", "property": "spaceAbove", "reason": "필터가 들어갈 자리" }]
+  }
+}
+```
+
+다른 값은 `design-value-mismatch`·`design-token-mismatch` 오류입니다. **재지 않은 노드, 값을 모르는 조건, 다른 컴포넌트 안의 값은 통과가 아니라 `unverified`**이고 `design-unverified` 경고가 함께 나옵니다.
 
 #### 모노레포에서 어느 `devup.json`을 쓰는가
 

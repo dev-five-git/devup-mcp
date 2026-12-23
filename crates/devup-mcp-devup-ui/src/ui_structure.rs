@@ -106,6 +106,8 @@ pub fn validate_sources_with<'t>(
     let mut references = Vec::new();
     let global_link_decoration = files.iter().filter(|file| is_source(&file.path))
         .any(|file| super::visual_behavior::has_global_link_decoration(&file.content));
+    let global_button_cursor = files.iter().filter(|file| is_source(&file.path))
+        .any(|file| super::cursor::has_global_button_cursor(&file.content));
     // Reduced motion is usually handled once for the tree (a provider), so it
     // is asked of the sources together, never of one file alone.
     let reduced_motion = files.iter().filter(|file| is_source(&file.path))
@@ -116,6 +118,9 @@ pub fn validate_sources_with<'t>(
         references.push((file.path.clone(), report.checked_tokens));
         if global_link_decoration {
             report.violations.retain(|finding| finding.rule != "link-underline");
+        }
+        if global_button_cursor {
+            report.violations.retain(|finding| !super::cursor::answered_by_global(finding));
         }
         fixable += report.next_action.as_ref().and_then(|action| action["fixable"].as_u64()).unwrap_or(0) as usize;
         if !report.violations.iter().any(|v| v.rule == "invalid-syntax") {

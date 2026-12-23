@@ -1,0 +1,7 @@
+{
+  "changes": {
+    "Cargo.toml": "Minor"
+  },
+  "note": "devup_ui_validate: warn on click targets without a cursor, compare Figma nodes with browser-computed values and with the icons and tokens in source (designValues), and stop accepting an inherited letter-spacing as a match in devup_feature_trace",
+  "date": "2026-12-23T06:29:51.813000Z"
+}
