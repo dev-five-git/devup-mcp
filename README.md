@@ -997,7 +997,7 @@ snapshot에 없는 목적지(legacy 경로, 다중 루트 요청)는 조용히 �
 토큰과 구조 검사는 값이 **존재하는지**만 봅니다. 공용 컴포넌트로 옮긴 화면이 시안과 **같은지**는 `designValues`로 확인합니다. `devup_figma_export`의 `artifactId`가 필요합니다.
 
 - `measured`: 브라우저에서 잰 계산값을 노드별로 비교합니다. `artifactId`만 보내면 측정 함수 `collector`를 돌려주므로, 시안과 같은 폭에서 `page.evaluate(collector, [{ nodeId, selector }])`로 실행한 결과를 그대로 넘깁니다. 간격은 앞 형제와의 거리로 비교합니다.
-- `tokens`: 노드가 쓰는 아이콘 경로와 색·타이포·간격 토큰을 소스와 비교합니다. `path`와 `component`로 구현 위치를, `state`와 `conditions`(`{ "open": true }`)로 상태를 지정합니다.
+- `tokens`: 노드가 쓰는 아이콘 경로와 색·타이포·간격 토큰을 소스와 비교합니다. `path`와 `component`(또는 큰 컴포넌트 안의 한 요소라면 여는 태그의 줄 번호 `line`)로 구현 위치를, `state`와 `conditions`(`{ "open": true }`)로 상태를 지정합니다.
 - `exceptions`: 의도한 차이를 노드·속성·이유로 적습니다. `property: "*"`는 노드 전체를 뜻합니다.
 
 ```json
@@ -1006,12 +1006,14 @@ snapshot에 없는 목적지(legacy 경로, 다중 루트 요청)는 조용히 �
   "paths": ["src/components/SortButton.tsx"],
   "designValues": {
     "artifactId": "…",
-    "tokens": [{ "nodeId": "2056:64201", "path": "src/components/SortButton.tsx", "state": "open", "conditions": { "open": true } }],
+    "tokens": [{ "nodeId": "2056:64201", "path": "src/components/SortButton.tsx", "component": "SortButton", "state": "open", "conditions": { "open": true } }],
     "measured": [{ "nodeId": "10:3", "count": 1, "box": { "x": 0, "y": 64, "width": 400, "height": 100 }, "style": { "letterSpacing": "-0.32px" } }],
     "exceptions": [{ "nodeId": "10:3", "property": "spaceAbove", "reason": "필터가 들어갈 자리" }]
   }
 }
 ```
+
+이름이 달라도 `devup.json`의 모든 모드에서 값이 같은 토큰(`$textSub`와 `$editorTextSub`)은 같은 값으로 봅니다. 구현 위치를 지정하지 않으면 다른 요소의 값과 구분할 수 없으므로 미확인으로 남습니다.
 
 다른 값은 `design-value-mismatch`·`design-token-mismatch` 오류입니다. **재지 않은 노드, 값을 모르는 조건, 다른 컴포넌트 안의 값은 통과가 아니라 `unverified`**이고 `design-unverified` 경고가 함께 나옵니다.
 

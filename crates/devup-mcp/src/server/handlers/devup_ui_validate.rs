@@ -68,13 +68,29 @@ impl DevupServer {
         // `scoped_tokens`/`scoped_guardrail` say which files that left unchecked.
         let mut scoped_tokens = None;
         let mut scoped_guardrail = None;
+        // Which theme names the tokens of each file, for designValues.
+        let mut design_themes = std::collections::BTreeMap::new();
+        let mut remember = |scopes: &[devup_mcp_devup_ui::ui_validate::theme_scopes::ThemeScope], fallback: &dyn Fn(&str) -> Option<devup_mcp_devup_ui::theme::ProjectTheme>| {
+            if input.design_values.is_none() { return }
+            for file in input.files.iter().flatten() {
+                let own = scopes.iter()
+                    .filter(|scope| scope.dir.is_empty() || file.path.strip_prefix(scope.dir.as_str()).is_some_and(|rest| rest.starts_with('/')))
+                    .max_by_key(|scope| scope.dir.len())
+                    .map(|scope| scope.theme.clone());
+                if let Some(theme) = own.or_else(|| fallback(&file.path)) {
+                    design_themes.insert(file.path.clone(), theme);
+                }
+            }
+        };
         let mut report = if let Some(files) = &input.files {
             let scoped = if paths_mode {
                 let disk = scopes::disk_scopes(input.project_root.as_deref().unwrap_or_default(), files).map_err(invalid)?;
                 let fallback = theme_lookup.theme.as_ref().map(|theme| (theme_lookup.devup_json.as_deref().unwrap_or("devup.json"), theme));
+                remember(&disk.scopes, &|path| theme_lookup.theme.clone().filter(|_| disk.fallback_applies(path)));
                 validate_scoped(files, &disk.scopes, fallback, &|path| disk.fallback_applies(path), scopes::NO_THEME_ABOVE, input.strict)
             } else {
                 let bundle = bundle_scopes(files).map_err(invalid)?;
+                remember(&bundle, &|_| match bundle.as_slice() { [only] => Some(only.theme.clone()), _ => None });
                 // One supplied theme governs the whole bundle, wherever it sits.
                 match bundle.as_slice() {
                     [] => validate_scoped(files, &[], None, &|_| true, "No devup.json supplied in files; token checks skipped. Bundle validation never reads the filesystem.", input.strict),
@@ -224,6 +240,7 @@ impl DevupServer {
                 design,
                 artifact.as_ref().map(|artifact| &*artifact.payload),
                 &sources,
+                &|path| if input.files.is_some() { design_themes.get(path) } else { theme_lookup.theme.as_ref() },
             );
             if compared.violations.iter().any(|finding| finding.severity == Severity::Error) {
                 report.ok = false;
