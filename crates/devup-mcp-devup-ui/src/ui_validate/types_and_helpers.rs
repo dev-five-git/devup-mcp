@@ -14,6 +14,8 @@ pub mod visual_behavior;
 pub mod cursor;
 #[path = "design_tokens.rs"]
 pub mod design_tokens;
+#[path = "runtime_length.rs"]
+pub mod runtime_length;
 #[path = "delivery_quality.rs"]
 mod delivery_quality;
 #[path = "static_consts.rs"]
@@ -26,6 +28,9 @@ mod cursor_tests;
 #[cfg(test)]
 #[path = "design_tokens_tests.rs"]
 mod design_tokens_tests;
+#[cfg(test)]
+#[path = "runtime_length_tests.rs"]
+mod runtime_length_tests;
 #[cfg(test)]
 #[path = "static_consts_tests.rs"]
 mod static_consts_tests;
@@ -182,6 +187,7 @@ fn validate_source(
     violations.extend(wiring::findings(tsx));
     violations.extend(visual_behavior::findings(tsx));
     violations.extend(cursor::findings(tsx));
+    violations.extend(runtime_length::findings(tsx));
     violations.extend(delivery_quality::findings(tsx));
     violations.extend(motion_quality::findings(tsx));
     let checked_tokens = visitor.checked_tokens;

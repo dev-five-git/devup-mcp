@@ -6,6 +6,8 @@ mod sources;
 mod scopes;
 #[path = "ui_validate_owner.rs"]
 mod owner;
+#[path = "ui_validate_runtime.rs"]
+mod runtime;
 
 #[tool_router(router = devup_ui_validate_router, vis = "pub(super)")]
 impl DevupServer {
@@ -112,22 +114,39 @@ impl DevupServer {
             && let Some(root) = input.project_root.as_deref()
             && std::path::Path::new(root).join("src").is_dir()
         {
-            let project_sources = sources::read_paths(root, &["src".into()]).map_err(invalid)?;
-            let handled: Vec<&str> = [
-                ("link-underline", project_sources.iter().any(|file| devup_mcp_devup_ui::ui_validate::visual_behavior::has_global_link_decoration(&file.content))),
-                // A shared provider elsewhere in src answers for these files.
-                ("motion-without-reduced-motion", project_sources.iter().any(|file| devup_mcp_devup_ui::ui_validate::motion_quality::handles_reduced_motion(&file.content))),
-            ].into_iter().filter_map(|(rule, handled)| handled.then_some(rule)).collect();
-            let button_cursor = project_sources.iter().any(|file| devup_mcp_devup_ui::ui_validate::cursor::has_global_button_cursor(&file.content));
-            if !handled.is_empty() || button_cursor {
-                report.violations.retain(|finding| {
-                    !handled.contains(&finding.rule)
-                        && !(button_cursor && devup_mcp_devup_ui::ui_validate::cursor::answered_by_global(finding))
-                });
+            use devup_mcp_devup_ui::ui_validate::{Violation, cursor, motion_quality, visual_behavior};
+            // What a global style or shared provider elsewhere in src answers
+            // for these files; src is read only for findings that exist.
+            type Answer = (fn(&Violation) -> bool, fn(&str) -> bool);
+            let answers: [Answer; 3] = [
+                (|finding| finding.rule == "link-underline", visual_behavior::has_global_link_decoration),
+                (|finding| finding.rule == "motion-without-reduced-motion", motion_quality::handles_reduced_motion),
+                (cursor::answered_by_global, cursor::has_global_button_cursor),
+            ];
+            let asked = answers.into_iter()
+                .filter(|(concerns, _)| report.violations.iter().any(concerns))
+                .collect::<Vec<_>>();
+            let questions = asked.iter().map(|(_, question)| *question).collect::<Vec<_>>();
+            let handled = asked.iter().zip(sources::any_in_src(root, &questions))
+                .filter_map(|((concerns, _), handled)| handled.then_some(*concerns))
+                .collect::<Vec<_>>();
+            if !handled.is_empty() {
+                report.violations.retain(|finding| !handled.iter().any(|concerns| concerns(finding)));
                 report.ok = report.violations.iter().all(|finding| {
                     finding.severity != devup_mcp_devup_ui::ui_validate::Severity::Error
                         && !(input.strict && finding.severity == devup_mcp_devup_ui::ui_validate::Severity::Warning)
                 });
+            }
+        }
+        // A supplied bundle is never matched to the disk, so its version stays
+        // unknown; a file of the project is told what its own package does.
+        if let Some(root) = input.project_root.as_deref().filter(|_| paths_mode || input.files.is_none()) {
+            use devup_mcp_devup_ui::ui_validate::runtime_length::{RULE, describe};
+            let mut packages = std::collections::BTreeMap::new();
+            for finding in report.violations.iter_mut().filter(|finding| finding.rule == RULE) {
+                let path = finding.context.get("path").and_then(|path| path.as_str()).or(input.source_name.as_deref()).unwrap_or("").to_owned();
+                let package = packages.entry(path.clone()).or_insert_with(|| runtime::installed(root, &path));
+                describe(finding, package.as_ref());
             }
         }
         // Site completeness, for code checked against a project: feedback on

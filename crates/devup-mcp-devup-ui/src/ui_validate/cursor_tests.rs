@@ -55,6 +55,7 @@ fn styles_that_leave_the_resting_cursor_alone_do_not_count() {
         r#"<Box as="button" className={css({ color: '$text' })} />"#,
         r#"<Box as="button" disabled={busy} _disabled={{ cursor: 'not-allowed' }} />"#,
         r#"<Flex onClick={open}>Row</Flex>"#,
+        r#"<Box as="button" aria-controls={open ? id : undefined} />"#,
     ] {
         assert_eq!(count(body), 1, "{body}");
     }
@@ -74,6 +75,10 @@ fn what_decides_its_own_cursor_or_cannot_be_read_is_not_reported() {
         r#"<Box onClick={(e) => { e.stopPropagation(); }}>Panel</Box>"#,
         r#"<Box cursor="pointer"><Flex onClick={open}>Inherits</Flex></Box>"#,
         r#"<Box>Plain</Box>"#,
+        r#"<Box as="dialog" onClick={closeOutside}>Dialog</Box>"#,
+        r#"<Box aria-hidden onClick={close} pos="fixed" />"#,
+        // resetCss() gives this one the hand cursor.
+        r#"<Box as="button" aria-controls={id} />"#,
     ] {
         assert_eq!(count(body), 0, "{body}");
     }

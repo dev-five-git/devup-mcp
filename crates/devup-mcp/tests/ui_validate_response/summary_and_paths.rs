@@ -86,3 +86,37 @@ async fn paths_expands_sources_and_uses_disk_theme() -> anyhow::Result<()> {
     std::fs::remove_dir_all(root)?;
     Ok(())
 }
+
+/// Reading all of src for a global style applied the limits of the requested
+/// paths, so a project of more than 512 sources refused even one file.
+#[tokio::test]
+async fn one_file_of_a_large_project_is_validated_with_its_global_styles() -> anyhow::Result<()> {
+    let root = std::env::temp_dir().join(format!("devup-large-src-{}", rand::random::<u64>()));
+    std::fs::create_dir_all(root.join("src"))?;
+    std::fs::write(root.join("package.json"), "{}")?;
+    for index in 0..520 {
+        std::fs::write(root.join(format!("src/m{index}.ts")), "export const a = 1;")?;
+    }
+    let button = r#"import { Box } from "@devup-ui/react";
+export function Open({ w }: { w: number }) { return <Box as="button" onClick={open} w={w} />; }"#;
+    std::fs::write(root.join("src/Open.tsx"), button)?;
+    let react = root.join("node_modules/@devup-ui/react");
+    std::fs::create_dir_all(&react)?;
+    std::fs::write(react.join("package.json"), r#"{"version":"1.1.2","exports":{"./scale":{}}}"#)?;
+    let input = json!({"paths":["src/Open.tsx"],"projectRoot":root,"detail":"full"});
+    let without = validate(input.clone()).await;
+    std::fs::write(root.join("src/global.ts"), "globalCss({ button: { cursor: 'pointer' } });")?;
+    let with = validate(input).await;
+    std::fs::remove_dir_all(&root)?;
+    let (without, with) = (without?, with?);
+    let count = |out: &Value, rule: &str| {
+        out["violations"].as_array().unwrap().iter().filter(|finding| finding["rule"] == rule).count()
+    };
+    assert_eq!(count(&without, "missing-cursor"), 1, "{without}");
+    assert_eq!(count(&with, "missing-cursor"), 0, "{with}");
+    let length = with["violations"].as_array().unwrap().iter().find(|finding| finding["rule"] == "runtime-length-number").unwrap();
+    assert_eq!(length["severity"], "warning");
+    assert_eq!(length["devupUiVersion"], "1.1.2");
+    assert!(length["message"].as_str().unwrap().contains("@devup-ui/react 1.1.2 reads"), "{length}");
+    Ok(())
+}
