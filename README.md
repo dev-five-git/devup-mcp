@@ -971,11 +971,11 @@ snapshot에 없는 목적지(legacy 경로, 다중 루트 요청)는 조용히 �
 | `sourceMapLink` | `sourceMap`을 넘겼을 때만. `linked`(`linkedViolations`, `unlinkedViolations`) 또는 `unavailable` |
 | `designValues` | `designValues`를 넘겼을 때만. `status`(`match`·`different`·`unverified`), `differences[]`, `unverified[]`, `accepted[]`, `unusedExceptions[]`, `counts` |
 
-규칙은 **두 갈래**입니다. 앞의 일곱은 `tsx` 하나만 줘도 돌고, 뒤의 다섯은 `files` 번들로 줄 때만 돕니다 — 파일 경로와 파일 사이의 관계를 봐야 판정할 수 있기 때문입니다.
+규칙은 **두 갈래**입니다. 앞의 여덟은 `tsx` 하나만 줘도 돌고, 뒤의 다섯은 `files` 번들로 줄 때만 돕니다 — 파일 경로와 파일 사이의 관계를 봐야 판정할 수 있기 때문입니다.
 
 | 갈래 | 규칙 |
 |---|---|
-| 항상 | `invalid-syntax`, `unknown-token`, `hardcoded-color`, `hardcoded-length`, `unknown-prop`, `runtime-value`, `missing-cursor` |
+| 항상 | `invalid-syntax`, `unknown-token`, `hardcoded-color`, `hardcoded-length`, `unknown-prop`, `runtime-value`, `missing-cursor`, `runtime-length-number` |
 | `files` 번들에서만 | `file-placement`, `one-component-per-file`, `client-boundary`, `inline-style`, `react-query-states` |
 
 `file-placement`는 **프레임워크가 강제하는 파일을 면제합니다.** `app/layout.tsx`에 default export가 없으면 빌드가 깨지므로, 그걸 지적하는 것은 따를 수 없는 권고이고 warning이라 `strict: true`에서 멀쩡한 Next.js 앱을 탈락시켰습니다. 면제 대상은 App Router의 segment 파일(`page`, `layout`, `loading`, `error`, `global-error`, `not-found`, `template`, `default`)과 metadata·이미지 규약(`sitemap`, `robots`, `manifest`, `icon`, `apple-icon`, `opengraph-image`, `twitter-image`), Pages Router의 `_app`·`_document`, 그리고 `middleware`입니다. **그 이름이 예약된 디렉터리 안에서만** 면제되므로 `src/components/error.tsx`는 여전히 일반 모듈로 판정합니다.
@@ -991,6 +991,12 @@ snapshot에 없는 목적지(legacy 경로, 다중 루트 요청)는 조용히 �
 #### 누를 수 있는 요소의 커서
 
 `missing-cursor`는 `as="button"`이거나 `onClick`이 있는 devup-ui 요소에 커서가 없으면 경고합니다. 브라우저도 `resetCss()`도 버튼에 커서를 주지 않습니다. `cursor`, `css({ cursor })`, `_hover`의 커서, `globalCss`의 버튼 규칙이 있으면 경고하지 않고, 링크·입력칸·공용 컴포넌트·읽을 수 없는 클래스도 경고하지 않습니다.
+
+#### 실행 중에 숫자로 넘기는 길이
+
+`runtime-length-number`는 길이 prop(`w`, `minW`, `p`, `gap`, `top` 등)에 실행 중 숫자가 될 수 있는 값이 들어가면 경고합니다. `@devup-ui/react` 1.1.1부터는 실행 중 숫자도 4px 단위로 읽으므로, px로 여기고 넘긴 `240`이 `960px`이 됩니다. `` `${value}px` `` 문자열로 넘기면 됩니다.
+
+타입이 `number`일 수 있으면 warning, 다른 파일에 선언돼 타입을 알 수 없으면 info입니다. 숫자 리터럴과 같은 파일의 상수, `string` 타입, `typeof`로 나눠 `px`를 붙인 값, 길이가 아닌 prop(`zIndex`, `opacity`, `flex`, `lineHeight`)은 알리지 않습니다. `projectRoot`를 주면 설치된 패키지에 변환 기능이 있는지 보고 메시지를 맞춥니다. 숫자만 든 문자열(`"240"`)도 같은 방식으로 바뀌지만 이 규칙은 찾지 못합니다.
 
 #### 시안과 구현의 속성값 비교 (`designValues`)
 

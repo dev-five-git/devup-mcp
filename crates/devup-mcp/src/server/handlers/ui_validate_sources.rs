@@ -1,6 +1,56 @@
 use devup_mcp_devup_ui::ui_validate::SourceFile;
 use std::{collections::BTreeSet, io::Read};
 
+/// Whether any source under the project's `src` answers each question.
+///
+/// This reads files the caller did not ask to validate, so it has no say in
+/// whether the validation runs: `read_paths` limits applied here refused every
+/// call on a project of more than 512 sources, however few were asked for. One
+/// file is held at a time, and reading stops once everything is answered.
+pub(super) fn any_in_src(root: &str, questions: &[fn(&str) -> bool]) -> Vec<bool> {
+    const MAX_FILES: usize = 20_000;
+    const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
+    let mut answers = vec![false; questions.len()];
+    let Ok(root) = std::fs::canonicalize(root) else {
+        return answers;
+    };
+    let mut pending = vec![root.join("src")];
+    let mut visited = BTreeSet::new();
+    let mut read = 0;
+    while let Some(path) = pending.pop() {
+        if read == MAX_FILES || answers.iter().all(|answer| *answer) {
+            break;
+        }
+        let Ok(path) = std::fs::canonicalize(&path) else {
+            continue;
+        };
+        if !path.starts_with(&root) || !visited.insert(path.clone()) {
+            continue;
+        }
+        if path.is_dir() {
+            let entries = std::fs::read_dir(&path).into_iter().flatten().flatten();
+            pending.extend(entries.filter(|entry| !skipped(&entry.file_name().to_string_lossy())).map(|entry| entry.path()));
+        } else if is_source(&path)
+            && std::fs::metadata(&path).is_ok_and(|file| file.len() <= MAX_FILE_BYTES)
+            && let Ok(content) = std::fs::read_to_string(&path)
+        {
+            read += 1;
+            for (answer, question) in answers.iter_mut().zip(questions) {
+                *answer = *answer || question(&content);
+            }
+        }
+    }
+    answers
+}
+
+fn skipped(name: &str) -> bool {
+    name.starts_with('.') || ["node_modules", "dist", "build", "target", "df"].contains(&name)
+}
+
+fn is_source(path: &std::path::Path) -> bool {
+    matches!(path.extension().and_then(|value| value.to_str()), Some("tsx" | "ts" | "jsx" | "js"))
+}
+
 pub(super) fn read_paths(root: &str, paths: &[String]) -> Result<Vec<SourceFile>, String> {
     if paths.len() > 512 { return Err("paths exceeds 512 entries".into()); }
     let root = std::fs::canonicalize(root).map_err(|error| format!("projectRoot: {error}"))?;
@@ -22,12 +72,12 @@ pub(super) fn read_paths(root: &str, paths: &[String]) -> Result<Vec<SourceFile>
                 let entry = entry.map_err(|error| error.to_string())?;
                 let name = entry.file_name();
                 let name = name.to_string_lossy();
-                if name.starts_with('.') || ["node_modules", "dist", "build", "target", "df"].contains(&name.as_ref()) {
+                if skipped(&name) {
                     continue;
                 }
                 pending.push(entry.path());
             }
-        } else if matches!(path.extension().and_then(|value| value.to_str()), Some("tsx" | "ts" | "jsx" | "js")) {
+        } else if is_source(&path) {
             if files.len() == 512 {
                 return Err("paths exceeds 512 source files".into());
             }

@@ -1,0 +1,7 @@
+{
+  "changes": {
+    "Cargo.toml": "Minor"
+  },
+  "note": "devup_ui_validate: warn when a length prop can receive a number at runtime, which @devup-ui/react 1.1.1 reads as units of 4px, and stop refusing paths validation on projects with more than 512 sources",
+  "date": "2026-12-23T08:38:07.719000Z"
+}

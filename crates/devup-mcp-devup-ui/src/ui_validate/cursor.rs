@@ -249,6 +249,14 @@ impl Collector<'_> {
             };
             cursor = cursor.or(match name.name.as_str() {
                 "cursor" => Cursor::Set,
+                // resetCss() points at `[aria-controls]`. Written under a
+                // condition the attribute, and the hand, come and go.
+                "aria-controls" => match value.map(Expression::get_inner_expression) {
+                    Some(
+                        Expression::ConditionalExpression(_) | Expression::LogicalExpression(_),
+                    ) => Cursor::Unset,
+                    _ => Cursor::Unknown,
+                },
                 "className" => match (&attribute.value, value) {
                     (_, Some(value)) => class_cursor(value, &self.declared.classes),
                     (Some(JSXAttributeValue::StringLiteral(text)), _)
@@ -303,7 +311,12 @@ impl Collector<'_> {
             }
             _ => None,
         });
+        // A dialog's or backdrop's onClick closes it from outside; neither is a
+        // control the pointer should offer.
+        let surface = matches!(rendered.as_deref(), Some("dialog"))
+            || attributes.boolean("aria-hidden") == Some(true);
         let acts = attributes.contains("onClick")
+            && !surface
             && !handler.is_some_and(|span| {
                 self.source
                     .get(span.start as usize..span.end as usize)
