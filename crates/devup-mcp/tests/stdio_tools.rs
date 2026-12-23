@@ -178,6 +178,7 @@ async fn exposes_the_seven_read_only_devup_figma_tools() -> anyhow::Result<()> {
             "devup_project_plan",
             "devup_runtime_audit",
             "devup_screen_plan",
+            "devup_site_check",
             "devup_skills",
             "devup_source_sync",
             "devup_stack_diff",
