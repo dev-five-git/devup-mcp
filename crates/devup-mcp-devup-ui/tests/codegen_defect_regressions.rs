@@ -172,3 +172,69 @@ fn suspicious_values_exclude_centered_arithmetic_text_and_simple_ratios() {
         );
     }
 }
+
+/// Issue #138: a frame drawn by a property whose name is not an identifier
+/// failed the whole export with a JSX syntax error.
+#[test]
+fn property_names_become_identifiers_and_never_gate_the_root() {
+    for (property, identifier) in [
+        ("shown#1:2", "shown"),
+        ("Show dot#1:2", "ShowDot"),
+        ("상태 표시#1:2", "상태표시"),
+        ("2nd-line#1:2", "_2ndLine"),
+        ("default#1:2", "_default"),
+        ("!?#1:2", "variant"),
+    ] {
+        let input = snapshot(json!({
+            "root":{"id":"root","type":"COMPONENT","fields":{"name":"Header","layoutMode":"HORIZONTAL","width":200,"height":40,"childrenIds":["status"]}},
+            "status":{"id":"status","type":"FRAME","fields":{"name":"Status","parentId":"root","layoutMode":"HORIZONTAL","width":60,"height":20,"childrenIds":["dot","label"],
+                "componentPropertyReferences":{"visible":property}}},
+            "dot":{"id":"dot","type":"ELLIPSE","fields":{"name":"Dot","parentId":"status","width":8,"height":8}},
+            "label":{"id":"label","type":"TEXT","fields":{"name":"Label","parentId":"status","characters":"Live","fontSize":12}}
+        }));
+        let whole = generate_component(&input, "root", &CodegenOptions::default())
+            .unwrap_or_else(|error| panic!("{property}: {error:?}"));
+        assert!(
+            whole.tsx.contains(&format!("{{{identifier} && <")),
+            "{property}: {}",
+            whole.tsx
+        );
+        let alone = generate_component(&input, "status", &CodegenOptions::default())
+            .unwrap_or_else(|error| panic!("{property} alone: {error:?}"));
+        assert!(!alone.tsx.contains("&&"), "{property}: {}", alone.tsx);
+        assert!(alone.tsx.contains("Live"), "{property}: {}", alone.tsx);
+    }
+}
+
+/// An exported instance is the component itself, not the slot it fills.
+#[test]
+fn an_exported_instance_is_written_as_its_component() {
+    let input = snapshot(json!({
+        "root":{"id":"root","type":"INSTANCE","fields":{"name":"Icon","width":20,"height":20,
+            "componentPropertyReferences":{"visible":"Show icon#1:2","mainComponent":"Left icon#1:3"}}}
+    }));
+    let output = generate_component(&input, "root", &CodegenOptions::default()).unwrap();
+    assert!(output.tsx.contains("<Icon />"), "{}", output.tsx);
+    assert!(!output.tsx.contains("LeftIcon"), "{}", output.tsx);
+}
+
+/// Issue #138: the white gap of a focus ring was painted under the ring.
+#[test]
+fn the_shadow_figma_draws_on_top_is_written_first() {
+    let ring = |spread: i64, r: f64, g: f64, b: f64| {
+        json!({"type":"DROP_SHADOW","visible":true,"radius":0,"spread":spread,"offset":{"x":0,"y":0},
+            "color":{"r":r,"g":g,"b":b,"a":1.0},"blendMode":"NORMAL"})
+    };
+    let input = snapshot(json!({
+        "root":{"id":"root","type":"FRAME","fields":{"name":"Field","layoutMode":"HORIZONTAL","width":200,"height":40,
+            "effects":[ring(4, 1.0, 0.0, 0.0), ring(2, 1.0, 1.0, 1.0)]}}
+    }));
+    let output = generate_component(&input, "root", &CodegenOptions::default()).unwrap();
+    assert!(
+        output
+            .tsx
+            .contains("boxShadow=\"0 0 0 2px #FFF, 0 0 0 4px #F00\""),
+        "{}",
+        output.tsx
+    );
+}

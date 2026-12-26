@@ -381,8 +381,13 @@ impl DevupServer {
                     false,
                 )));
             }
-            let (asset_selections, asset_output_paths) =
+            let (asset_selections, mut asset_output_paths) =
                 parse_asset_requests(&input.asset_requests).map_err(to_mcp_error)?;
+            validation::place_in_project(
+                &mut asset_output_paths,
+                input.project_root.as_deref(),
+                &self.output_policy,
+            );
             if artifact.capabilities.kind == ArtifactKind::SectionIndex
                 && (!input.frame_ids.is_empty() || input.all_screens)
             {
@@ -616,8 +621,13 @@ impl DevupServer {
             )));
         }
         let mut request = CollectionRequest::new(target, collection_scope);
-        let (asset_selections, asset_output_paths) =
+        let (asset_selections, mut asset_output_paths) =
             parse_asset_requests(&input.asset_requests).map_err(to_mcp_error)?;
+        validation::place_in_project(
+            &mut asset_output_paths,
+            input.project_root.as_deref(),
+            &self.output_policy,
+        );
         request.asset_selections = asset_selections.clone();
         request.web_ready_images = web_ready_images;
         request.reference_png = reference_png_requested;
