@@ -64,8 +64,11 @@ fn render_node(
         && !context.inline_instances
         && style::non_rendering_asset_reason(snapshot, node).is_none()
     {
-        let references = view
-            .value("componentPropertyReferences")
+        // The root is what was asked for, so no property decides whether or
+        // with what it is drawn; `return ({shown && …})` does not parse either.
+        let references = (depth > 0)
+            .then(|| view.value("componentPropertyReferences"))
+            .flatten()
             .and_then(serde_json::Value::as_object);
         let main_property = references
             .and_then(|references| references.get("mainComponent"))
@@ -507,7 +510,8 @@ fn render_node(
             children.join("\n")
         )
     };
-    let rendered = if concrete_visibility == Some(true)
+    let rendered = if depth == 0
+        || concrete_visibility == Some(true)
         || (view.node_type() == "INSTANCE" && context.inline_instances)
     {
         rendered

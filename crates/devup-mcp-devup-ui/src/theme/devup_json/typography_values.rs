@@ -189,10 +189,19 @@ fn font_weight(face: &str) -> u32 {
 /// An effect style's visible shadows as one CSS `box-shadow` — the plugin's
 /// `effectStyleToCssShadow`. `None` when it casts none.
 fn shadow_value(effects: &Value) -> Option<String> {
-    let parts = effects
+    let shadows = effects
         .as_array()?
         .iter()
         .filter(|effect| effect.get("visible").and_then(Value::as_bool) != Some(false))
+        .filter(|effect| {
+            matches!(
+                effect.get("type").and_then(Value::as_str),
+                Some("DROP_SHADOW" | "INNER_SHADOW")
+            )
+        })
+        .collect::<Vec<_>>();
+    let parts = crate::shadow_order::css_shadow_order(shadows)
+        .into_iter()
         .filter_map(|effect| {
             let kind = effect.get("type").and_then(Value::as_str)?;
             let inset = match kind {

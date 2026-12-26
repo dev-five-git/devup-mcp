@@ -40,10 +40,17 @@ pub fn validate_tsx(source: &str) -> Result<TsxValidation, DevupError> {
                     (start, end)
                 })
                 .unwrap_or((0, 0));
+            let before = &source.as_bytes()[..start];
+            let line_start = before
+                .iter()
+                .rposition(|byte| *byte == b'\n')
+                .map_or(0, |at| at + 1);
             json!({
                 "category": "syntax",
                 "start": start,
-                "end": end
+                "end": end,
+                "line": before.iter().filter(|byte| **byte == b'\n').count() + 1,
+                "column": start - line_start + 1
             })
         })
         .collect::<Vec<_>>();

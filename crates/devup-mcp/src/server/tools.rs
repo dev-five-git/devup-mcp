@@ -294,6 +294,7 @@ pub struct FigmaAssetRequestInput {
     #[serde(default = "default_asset_scale")]
     #[schemars(extend("exclusiveMinimum" = 0, "maximum" = 4))]
     pub scale: f64,
+    /// A relative path is under projectRoot, or the first write root without one.
     #[serde(default)]
     pub output_path: Option<String>,
 }

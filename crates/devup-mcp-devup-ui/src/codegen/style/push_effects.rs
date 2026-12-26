@@ -17,12 +17,22 @@ fn push_effects(
         .collect::<Vec<_>>();
     let shadows = visible
         .iter()
+        .copied()
         .filter(|effect| {
             matches!(
                 effect.get("type").and_then(Value::as_str),
                 Some("DROP_SHADOW" | "INNER_SHADOW")
             )
         })
+        .collect::<Vec<_>>();
+    // `text-shadow` keeps the plugin's order, which the pinned corpus records.
+    let shadows = if component == "Text" {
+        shadows
+    } else {
+        crate::shadow_order::css_shadow_order(shadows)
+    };
+    let shadows = shadows
+        .into_iter()
         .filter_map(|effect| {
             let offset = effect.get("offset")?;
             let x = offset.get("x")?.as_f64()?;

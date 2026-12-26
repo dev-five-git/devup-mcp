@@ -89,8 +89,60 @@ fn component_variants(
     variants
 }
 
+/// Names the innermost layer each syntax error was written for. The source
+/// itself is not echoed, since it holds the design's text.
+fn locate_syntax_errors(mut error: DevupError, source_map: &SourceMap) -> DevupError {
+    for item in error.details["errors"].as_array_mut().into_iter().flatten() {
+        let Some(start) = item["start"].as_u64().map(|start| start as usize) else {
+            continue;
+        };
+        let innermost = source_map
+            .entries
+            .iter()
+            .filter(|entry| entry.property.is_none())
+            .filter_map(|entry| Some((entry.node_id.as_ref()?, entry.generated_range.as_ref()?)))
+            .filter(|(_, range)| (range.start..range.end).contains(&start))
+            .min_by_key(|(_, range)| range.end - range.start);
+        if let Some((node_id, _)) = innermost {
+            item["nodeId"] = serde_json::json!(node_id);
+        }
+    }
+    error
+}
+
+/// Words that read as an identifier and cannot be one.
+const RESERVED_WORDS: &[&str] = &[
+    "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default",
+    "delete", "do", "else", "enum", "export", "extends", "false", "finally", "for", "function",
+    "if", "implements", "import", "in", "instanceof", "interface", "let", "new", "null", "package",
+    "private", "protected", "public", "return", "static", "super", "switch", "this", "throw",
+    "true", "try", "typeof", "var", "void", "while", "with", "yield",
+];
+
+/// A component property's name as one identifier.
+///
+/// Figma lets a property be called `Show dot` or `상태 표시`. Written as it is,
+/// the `{Show dot && …}` that draws the layer does not parse and the whole
+/// export is refused. A name that already is an identifier is kept as it is.
 fn component_property_name(raw: &str) -> String {
-    raw.split('#').next().unwrap_or(raw).to_owned()
+    let mut name = String::with_capacity(raw.len());
+    let mut capitalize = false;
+    for character in raw.split('#').next().unwrap_or(raw).chars() {
+        if !character.is_alphanumeric() && !matches!(character, '_' | '$') {
+            capitalize = !name.is_empty();
+        } else if std::mem::take(&mut capitalize) {
+            name.extend(character.to_uppercase());
+        } else {
+            name.push(character);
+        }
+    }
+    if name.is_empty() {
+        return "variant".to_owned();
+    }
+    if name.starts_with(char::is_numeric) || RESERVED_WORDS.contains(&name.as_str()) {
+        name.insert(0, '_');
+    }
+    name
 }
 
 pub(super) fn legacy_component_name(input: &str) -> String {
@@ -240,7 +292,7 @@ fn finalize_codegen_output(
     }
     super::image::attach_evidence(snapshot, options, &mut output);
     crate::provenance::account_for_sizing(snapshot, &mut output);
-    validate_tsx(&output.tsx)?;
+    validate_tsx(&output.tsx).map_err(|error| locate_syntax_errors(error, &output.source_map))?;
     if let Some(contract) = super::evidence::placement_contract(snapshot, &output, options, root_id)
     {
         output.diagnostics.push(contract);

@@ -1,0 +1,7 @@
+{
+  "changes": {
+    "Cargo.toml": "Patch"
+  },
+  "note": "Export frames shown by a property whose name is not an identifier, write relative asset paths under projectRoot, list box shadows top first, and say the line, column and node of a syntax error",
+  "date": "2026-12-26T15:24:53.605Z"
+}

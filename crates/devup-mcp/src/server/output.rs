@@ -138,6 +138,30 @@ impl OutputPolicy {
         &self.roots[0].display_path
     }
 
+    /// Puts relative paths under `projectRoot`, where the code that uses them
+    /// goes. A path already written from the write root into that project is
+    /// kept.
+    pub fn place_in_project(
+        &self,
+        paths: &mut std::collections::BTreeMap<String, String>,
+        project_root: Option<&str>,
+    ) {
+        let Some(project) = project_root
+            .map(Path::new)
+            .filter(|root| root.is_absolute())
+        else {
+            return;
+        };
+        let project = dunce::canonicalize(project).unwrap_or_else(|_| project.to_path_buf());
+        for path in paths.values_mut() {
+            let requested = Path::new(path.as_str());
+            if requested.is_relative() && !self.primary_root().join(requested).starts_with(&project)
+            {
+                *path = project.join(requested).to_string_lossy().into_owned();
+            }
+        }
+    }
+
     pub fn resolve(&self, requested: &str) -> Result<OutputTarget, DevupError> {
         let path = Path::new(requested);
         if requested.trim().is_empty() {
@@ -814,3 +838,45 @@ fn unique_sibling(target: &Path, kind: &str) -> PathBuf {
 #[cfg(test)]
 #[path = "output_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod project_path_tests {
+    use super::OutputPolicy;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn relative_asset_paths_are_under_the_project() {
+        let root = std::env::temp_dir().join(format!("devup-asset-paths-{}", std::process::id()));
+        let project = root.join("apps/front");
+        std::fs::create_dir_all(&project).unwrap();
+        let policy = OutputPolicy::from_roots(vec![root.clone()]).unwrap();
+        let placed = |path: &str, project_root: Option<&str>| {
+            let mut paths = BTreeMap::from([("icon".to_owned(), path.to_owned())]);
+            policy.place_in_project(&mut paths, project_root);
+            policy
+                .resolve(&paths["icon"])
+                .unwrap()
+                .display_path()
+                .to_path_buf()
+        };
+        let project_root = project.to_string_lossy().into_owned();
+        let expected = dunce::canonicalize(&project)
+            .unwrap()
+            .join("public/icons/a.svg");
+        let absolute = expected.to_string_lossy().into_owned();
+        for path in [
+            "public/icons/a.svg",
+            "apps/front/public/icons/a.svg",
+            &absolute,
+        ] {
+            assert_eq!(placed(path, Some(&project_root)), expected, "{path}");
+        }
+        assert_eq!(
+            placed("public/icons/a.svg", None),
+            policy.primary_root().join("public/icons/a.svg")
+        );
+        // Windows does not remove a folder that is still open
+        drop(policy);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}
