@@ -152,6 +152,17 @@ fn the_report_section_is_the_plugin_s() {
             // this keeps it, as the puzzle icon and the spinner frames keep
             // theirs. See `codegen::layout`.
             ("h=\"734.76px\"", "a pinned size is a layout fact"),
+            // Figma keeps effects bottom first and CSS paints the first shadow
+            // on top. The plugin writes Figma's order, which turns the two
+            // around where their colours differ. See `shadow_order`.
+            (
+                "boxShadow=\"0 10px 15px -3px #7D82951A, 0 4px 6px -4px #0000001A\"",
+                "the shadow Figma draws on top is first in CSS",
+            ),
+            (
+                "boxShadow=\"0 4px 6px -4px #0000001A, 0 10px 15px -3px #7D82951A\"",
+                "the plugin's order, with the top shadow last",
+            ),
             // See ABOUT_DIFFERS_ON_PURPOSE in responsive_screen.rs: a
             // background pinned first is sent behind the content it would
             // otherwise cover.

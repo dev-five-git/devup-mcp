@@ -35,6 +35,17 @@ fn syntax_rejects_invalid_tsx_without_echoing_source_text() {
 }
 
 #[test]
+fn a_syntax_error_says_its_line_and_column() {
+    let source = "export function Broken() {\n  return (\n    {shown now && <Box />}\n  );\n}\n";
+    let error = validate_tsx(source).expect_err("two words are not one name");
+    let first = &error.details["errors"][0];
+    assert_eq!(first["line"], 3);
+    let start = first["start"].as_u64().unwrap() as usize;
+    let line_start = source[..start].rfind('\n').unwrap() + 1;
+    assert_eq!(first["column"], start - line_start + 1);
+}
+
+#[test]
 fn fatal_parse_errors_are_normal_validation_errors() {
     let source = "export function Button() { return <Box bg={{white-line: 'red'}[type]} /> }";
     let error = std::panic::catch_unwind(|| validate_tsx(source))

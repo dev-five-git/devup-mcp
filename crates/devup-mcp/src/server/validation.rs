@@ -313,21 +313,26 @@ pub(super) fn parse_asset_requests(
             ));
         }
         let defaulted_source = request.format.is_none() && request.render_mode == "original-source";
-        let format = match request.format.as_deref().unwrap_or(if defaulted_source { "auto" } else { "png" }) {
-            "auto" if defaulted_source => AssetFormat::Auto,
-            "png" => AssetFormat::Png,
-            "webp" => AssetFormat::Webp,
-            "jpg" | "jpeg" => AssetFormat::Jpg,
-            "svg" => AssetFormat::Svg,
-            "pdf" => AssetFormat::Pdf,
-            _ => {
-                return Err(DevupError::new(
-                    ErrorCode::DevupInvalidInput,
-                    format!("asset format must be one of: {}.", ASSET_FORMATS.join(", ")),
-                    false,
-                ));
-            }
-        };
+        let format =
+            match request
+                .format
+                .as_deref()
+                .unwrap_or(if defaulted_source { "auto" } else { "png" })
+            {
+                "auto" if defaulted_source => AssetFormat::Auto,
+                "png" => AssetFormat::Png,
+                "webp" => AssetFormat::Webp,
+                "jpg" | "jpeg" => AssetFormat::Jpg,
+                "svg" => AssetFormat::Svg,
+                "pdf" => AssetFormat::Pdf,
+                _ => {
+                    return Err(DevupError::new(
+                        ErrorCode::DevupInvalidInput,
+                        format!("asset format must be one of: {}.", ASSET_FORMATS.join(", ")),
+                        false,
+                    ));
+                }
+            };
         let render_mode = match request.render_mode.as_str() {
             "original-source" if matches!(format, AssetFormat::Svg | AssetFormat::Pdf) => {
                 devup_mcp_figma::AssetRenderMode::Node
@@ -603,6 +608,28 @@ pub(super) fn validate_export_budget(
     Ok(())
 }
 
+/// Puts relative asset paths under `projectRoot`, where the code that uses them
+/// goes. A path already written from the write root into that project is kept.
+pub(super) fn place_in_project(
+    output_paths: &mut std::collections::BTreeMap<String, String>,
+    project_root: Option<&str>,
+    policy: &super::output::OutputPolicy,
+) {
+    let Some(project) = project_root.map(std::path::Path::new) else {
+        return;
+    };
+    if !project.is_absolute() {
+        return;
+    }
+    let project = dunce::canonicalize(project).unwrap_or_else(|_| project.to_path_buf());
+    for path in output_paths.values_mut() {
+        let requested = std::path::Path::new(path.as_str());
+        if requested.is_relative() && !policy.primary_root().join(requested).starts_with(&project) {
+            *path = project.join(requested).to_string_lossy().into_owned();
+        }
+    }
+}
+
 pub(super) fn validate_public_root(
     root: Option<&str>,
 ) -> Result<Option<std::path::PathBuf>, DevupError> {
@@ -668,7 +695,8 @@ mod p3_tests {
         let action = &error.details["nextAction"];
         assert_eq!(action["preserveOtherArguments"], true);
         assert_eq!(action["arguments"]["debug"], true);
-        let outputs: Vec<String> = serde_json::from_value(action["arguments"]["outputs"].clone()).unwrap();
+        let outputs: Vec<String> =
+            serde_json::from_value(action["arguments"]["outputs"].clone()).unwrap();
         for dependency in ["rawSnapshot", "tsx", "sourceMap", "devupJson"] {
             assert!(outputs.iter().any(|output| output == dependency));
         }
@@ -968,5 +996,38 @@ mod r30_tests {
         assert_eq!(svg[0].format, AssetFormat::Svg);
         let (node, _) = parse(json!({"nodeId":"card","renderMode":"node"}));
         assert_eq!(node[0].format, AssetFormat::Png);
+    }
+
+    #[test]
+    fn relative_asset_paths_are_under_the_project() {
+        let root = std::env::temp_dir().join(format!("devup-asset-paths-{}", std::process::id()));
+        let project = root.join("apps/front");
+        std::fs::create_dir_all(&project).unwrap();
+        let policy = crate::server::output::OutputPolicy::from_roots(vec![root.clone()]).unwrap();
+        let placed = |path: &str, project_root: Option<&str>| {
+            let mut paths = std::collections::BTreeMap::from([("1:2:node".into(), path.into())]);
+            super::place_in_project(&mut paths, project_root, &policy);
+            policy
+                .resolve(&paths["1:2:node"])
+                .unwrap()
+                .display_path()
+                .to_path_buf()
+        };
+        let project_root = project.to_string_lossy().into_owned();
+        let expected = dunce::canonicalize(&project)
+            .unwrap()
+            .join("public/icons/a.svg");
+        for path in ["public/icons/a.svg", "apps/front/public/icons/a.svg"] {
+            assert_eq!(placed(path, Some(&project_root)), expected, "{path}");
+        }
+        assert_eq!(
+            placed(&expected.to_string_lossy(), Some(&project_root)),
+            expected
+        );
+        assert_eq!(
+            placed("public/icons/a.svg", None),
+            policy.primary_root().join("public/icons/a.svg")
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
