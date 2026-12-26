@@ -25,7 +25,13 @@ fn push_effects(
             )
         })
         .collect::<Vec<_>>();
-    let shadows = crate::shadow_order::css_shadow_order(shadows)
+    // `text-shadow` keeps the plugin's order, which the pinned corpus records.
+    let shadows = if component == "Text" {
+        shadows
+    } else {
+        crate::shadow_order::css_shadow_order(shadows)
+    };
+    let shadows = shadows
         .into_iter()
         .filter_map(|effect| {
             let offset = effect.get("offset")?;
