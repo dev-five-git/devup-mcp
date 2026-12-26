@@ -146,14 +146,16 @@ impl OutputPolicy {
         paths: &mut std::collections::BTreeMap<String, String>,
         project_root: Option<&str>,
     ) {
-        let Some(project) = project_root.map(Path::new).filter(|root| root.is_absolute()) else {
+        let Some(project) = project_root
+            .map(Path::new)
+            .filter(|root| root.is_absolute())
+        else {
             return;
         };
         let project = dunce::canonicalize(project).unwrap_or_else(|_| project.to_path_buf());
         for path in paths.values_mut() {
             let requested = Path::new(path.as_str());
-            if requested.is_relative()
-                && !self.primary_root().join(requested).starts_with(&project)
+            if requested.is_relative() && !self.primary_root().join(requested).starts_with(&project)
             {
                 *path = project.join(requested).to_string_lossy().into_owned();
             }
@@ -851,18 +853,30 @@ mod project_path_tests {
         let placed = |path: &str, project_root: Option<&str>| {
             let mut paths = BTreeMap::from([("icon".to_owned(), path.to_owned())]);
             policy.place_in_project(&mut paths, project_root);
-            policy.resolve(&paths["icon"]).unwrap().display_path().to_path_buf()
+            policy
+                .resolve(&paths["icon"])
+                .unwrap()
+                .display_path()
+                .to_path_buf()
         };
         let project_root = project.to_string_lossy().into_owned();
-        let expected = dunce::canonicalize(&project).unwrap().join("public/icons/a.svg");
+        let expected = dunce::canonicalize(&project)
+            .unwrap()
+            .join("public/icons/a.svg");
         let absolute = expected.to_string_lossy().into_owned();
-        for path in ["public/icons/a.svg", "apps/front/public/icons/a.svg", &absolute] {
+        for path in [
+            "public/icons/a.svg",
+            "apps/front/public/icons/a.svg",
+            &absolute,
+        ] {
             assert_eq!(placed(path, Some(&project_root)), expected, "{path}");
         }
         assert_eq!(
             placed("public/icons/a.svg", None),
             policy.primary_root().join("public/icons/a.svg")
         );
+        // Windows does not remove a folder that is still open
+        drop(policy);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
