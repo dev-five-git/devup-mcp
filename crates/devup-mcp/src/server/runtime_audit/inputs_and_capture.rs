@@ -290,7 +290,7 @@ pub struct CheckInput {
     #[serde(default)]
     pub container: Option<LocatorInput>,
     #[serde(default)]
-    #[schemars(extend("enum" = ["left", "right", "center"]))]
+    #[schemars(extend("enum" = ["left", "right", "center", null]))]
     pub edge: Option<String>,
     #[serde(default)]
     pub offset_px: Option<f64>,
@@ -302,7 +302,7 @@ pub struct CheckInput {
     /// box its CSS mask paints - a rule drawn as a mask can keep its drawn
     /// length inside an element box that stretches.
     #[serde(default)]
-    #[schemars(extend("enum" = ["box", "painted-mask"]))]
+    #[schemars(extend("enum" = ["box", "painted-mask", null]))]
     pub measure: Option<String>,
     #[serde(default)]
     pub label: Option<String>,
@@ -315,7 +315,7 @@ pub struct CheckInput {
     pub expected: Option<BoundsInput>,
     /// interaction: hover or focus (keyboard, so :focus-visible applies).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("enum" = ["hover", "focus"]))]
+    #[schemars(extend("enum" = ["hover", "focus", null]))]
     pub state: Option<String>,
     /// Only at these viewport widths; empty means every width. A bounds or
     /// capture check holds Figma geometry, which exists only where the frame

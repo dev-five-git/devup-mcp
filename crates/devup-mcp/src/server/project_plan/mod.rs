@@ -73,7 +73,7 @@ pub struct ProjectPlanInput {
     pub api_wiring: Vec<ApiWiring>,
     /// summary (default) answers with state, open questions, next action, ERD and
     /// unit DAG; full also returns the whole plan.
-    #[schemars(extend("enum" = ["summary", "full"]))]
+    #[schemars(extend("enum" = ["summary", "full", null]))]
     pub detail: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
