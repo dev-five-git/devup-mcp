@@ -37,7 +37,7 @@ pub enum RegressionInput {
         images: String,
         next: Option<String>,
         /// Swipe the current image left or right instead of clicking next.
-        #[schemars(extend("enum" = ["left", "right"]))]
+        #[schemars(extend("enum" = ["left", "right", null]))]
         swipe: Option<String>,
         next_src: String,
     },

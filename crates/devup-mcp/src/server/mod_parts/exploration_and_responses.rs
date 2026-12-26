@@ -950,3 +950,7 @@ mod export_skill_gap_tests;
 #[cfg(test)]
 #[path = "../error_recovery_tests.rs"]
 mod error_recovery_tests;
+
+#[cfg(test)]
+#[path = "../schema_enum_tests.rs"]
+mod schema_enum_tests;

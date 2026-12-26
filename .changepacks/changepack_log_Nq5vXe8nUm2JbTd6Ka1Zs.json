@@ -1,0 +1,7 @@
+{
+  "changes": {
+    "Cargo.toml": "Patch"
+  },
+  "note": "List null among the values of optional enum fields, so clients that fill in defaults can call devup_figma_export, devup_runtime_audit and other tools again",
+  "date": "2026-12-26T13:35:00Z"
+}

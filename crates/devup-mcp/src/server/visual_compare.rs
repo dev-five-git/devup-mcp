@@ -67,7 +67,7 @@ pub struct VisualEnvironment {
     pub actual_png: Option<String>,
     /// Consumer must set environment-invalid for missing fonts/assets, failed
     /// readiness, console/runtime errors, or any mismatch with its pinned CI.
-    #[schemars(extend("enum" = ["valid", "environment-invalid"]))]
+    #[schemars(extend("enum" = ["valid", "environment-invalid", null]))]
     pub environment_status: Option<String>,
     pub os: Option<String>,
     pub locale: Option<String>,

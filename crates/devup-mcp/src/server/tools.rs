@@ -70,7 +70,7 @@ pub struct FigmaExportInput {
     /// CSS effects, in sorted scheduled batches of at most six.
     /// Custom assetRequests must be exported separately to avoid preset overrides.
     #[serde(default)]
-    #[schemars(extend("enum" = ["web-ready-images"]))]
+    #[schemars(extend("enum" = ["web-ready-images", null]))]
     pub preset: Option<String>,
     /// The Figma link to export. Optional while exactly one Devup Bridge
     /// plugin is attached: omitted, or `figma-bridge://current`, it is the
@@ -289,7 +289,7 @@ pub struct FigmaAssetRequestInput {
     pub srcset: bool,
     /// Omitted: raster image fills (original-source) become WebP q85, anything else PNG.
     #[serde(default)]
-    #[schemars(extend("enum" = super::validation::ASSET_FORMATS))]
+    #[schemars(extend("enum" = super::validation::ASSET_FORMATS.map(Some).into_iter().chain([None]).collect::<Vec<_>>()))]
     pub format: Option<String>,
     #[serde(default = "default_asset_scale")]
     #[schemars(extend("exclusiveMinimum" = 0, "maximum" = 4))]

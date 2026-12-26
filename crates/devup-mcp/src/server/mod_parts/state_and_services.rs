@@ -176,7 +176,7 @@ pub struct FigmaExportWorkflowInput {
     pub job_id: Option<String>,
     /// status (default) or resume a paused asset job without repeating accepted reads.
     #[serde(default)]
-    #[schemars(extend("enum" = ["status", "resume", "cancel"]))]
+    #[schemars(extend("enum" = ["status", "resume", "cancel", null]))]
     pub job_action: Option<String>,
 }
 
