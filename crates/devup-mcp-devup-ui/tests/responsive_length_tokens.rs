@@ -100,9 +100,7 @@ fn expansion_keeps_intermediate_and_trailing_theme_breakpoints() {
         .unwrap()
         .unwrap();
     assert!(to_desktop.verified, "{:?}", to_desktop.gaps);
-    for value in ["$containerY"] {
-        assert!(to_desktop.tsx.contains(value), "{}", to_desktop.tsx)
-    }
+    assert!(to_desktop.tsx.contains("$containerY"), "{}", to_desktop.tsx);
 }
 
 #[test]

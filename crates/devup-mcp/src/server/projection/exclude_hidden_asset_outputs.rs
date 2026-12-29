@@ -84,7 +84,7 @@ pub(super) fn exclude_hidden_asset_outputs(input: HiddenAssetOutputs<'_>) -> Fil
         "absoluteRenderBounds":source_node.and_then(|n| n.typed_view().value("absoluteRenderBounds")),
         "policyConflict":source_node.is_some_and(|n| devup_mcp_figma::asset_exclusion_reason(n).is_none())});
         for field in ["tsx", "componentTsx", "responsiveTsx"] {
-            if result.get(field).is_some_and(&references) {
+            if result.get(field).is_some_and(references) {
                 result.remove(field);
                 pending_text_outputs.remove(field);
                 failures.push(json!({"nodeId":payload.target.node_id,"assetId":asset.asset_id,"output":field,
@@ -93,7 +93,7 @@ pub(super) fn exclude_hidden_asset_outputs(input: HiddenAssetOutputs<'_>) -> Fil
             }
             if let Some(frames) = result.get_mut("frames").and_then(Value::as_array_mut) {
                 for frame in frames {
-                    if frame.get(field).is_some_and(&references) {
+                    if frame.get(field).is_some_and(references) {
                         frame.as_object_mut().unwrap().remove(field);
                         frame["status"] = json!("partial");
                         frame["quality"]["projection"] = json!("lossy");

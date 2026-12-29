@@ -183,7 +183,7 @@ async fn consumer_template_is_allowlisted_and_missing_acquisitions_never_pass() 
     assert!(runner.contains("runPlan"));
     let manifest: Value =
         serde_json::from_slice(&std::fs::read(root.join("consumer-audit/package.json"))?)?;
-    assert_eq!(manifest["dependencies"]["playwright"], "1.63.0");
+    assert_eq!(manifest["dependencies"]["playwright"], "1.66.1");
 
     let plan_bytes = std::fs::read(root.join("plan.json"))?;
     let runs = widths.iter().map(|width| {

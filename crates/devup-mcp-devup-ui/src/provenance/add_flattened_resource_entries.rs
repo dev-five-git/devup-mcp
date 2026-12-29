@@ -617,55 +617,6 @@ pub(crate) fn json_pointer_segment(value: &str) -> String {
     value.replace('~', "~0").replace('/', "~1")
 }
 
-#[cfg(test)]
-mod line_height_calculation_tests {
-    use super::*;
-    use serde_json::json;
-
-    fn entry(node: &str) -> ProvenanceEntry {
-        ProvenanceEntry {
-            element_index: None,
-            calculation: None,
-            generated_property: Some("lineHeight=\"26px\"".into()),
-            generated_range: None,
-            json_pointer: None,
-            node_id: Some(node.into()),
-            property: Some("lineHeight".into()),
-            variable_id: None,
-            style_id: None,
-            asset_id: None,
-            resolution: "raw-fallback".into(),
-        }
-    }
-
-    #[test]
-    fn percent_line_height_records_how_px_was_derived() {
-        let snapshot: devup_mcp_figma::Snapshot = serde_json::from_value(json!({
-            "fileKey":"k","roots":["t","b"],"diagnostics":[],"nodes":{
-                "t":{"id":"t","type":"TEXT","fields":{"fontSize":16.25,"lineHeight":{"unit":"PERCENT","value":160}}},
-                "b":{"id":"b","type":"TEXT","fields":{"fontSize":16,"lineHeight":{"unit":"PERCENT","value":150},
-                    "boundVariables":{"fontSize":{"id":"v"}}}}}
-        })).unwrap();
-        let mut map = SourceMap::empty();
-        map.entries = vec![entry("t"), entry("b")];
-        map.describe_conversions(&snapshot);
-        assert!(
-            map.entries[0]
-                .calculation
-                .as_deref()
-                .unwrap()
-                .ends_with("= 26px")
-        );
-        assert!(
-            map.entries[1]
-                .calculation
-                .as_deref()
-                .unwrap()
-                .contains("kept as a percentage")
-        );
-    }
-}
-
 /// A `$token` in a generated attribute whose variable is not bound where the
 /// attribute says it came from. Never recorded as a variable mapping; counted
 /// so the summary says how many were refused.
@@ -834,4 +785,53 @@ fn verified_resource_source(
         candidate_variable_ids: candidates,
         generated_range: None,
     })
+}
+
+#[cfg(test)]
+mod line_height_calculation_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn entry(node: &str) -> ProvenanceEntry {
+        ProvenanceEntry {
+            element_index: None,
+            calculation: None,
+            generated_property: Some("lineHeight=\"26px\"".into()),
+            generated_range: None,
+            json_pointer: None,
+            node_id: Some(node.into()),
+            property: Some("lineHeight".into()),
+            variable_id: None,
+            style_id: None,
+            asset_id: None,
+            resolution: "raw-fallback".into(),
+        }
+    }
+
+    #[test]
+    fn percent_line_height_records_how_px_was_derived() {
+        let snapshot: devup_mcp_figma::Snapshot = serde_json::from_value(json!({
+            "fileKey":"k","roots":["t","b"],"diagnostics":[],"nodes":{
+                "t":{"id":"t","type":"TEXT","fields":{"fontSize":16.25,"lineHeight":{"unit":"PERCENT","value":160}}},
+                "b":{"id":"b","type":"TEXT","fields":{"fontSize":16,"lineHeight":{"unit":"PERCENT","value":150},
+                    "boundVariables":{"fontSize":{"id":"v"}}}}}
+        })).unwrap();
+        let mut map = SourceMap::empty();
+        map.entries = vec![entry("t"), entry("b")];
+        map.describe_conversions(&snapshot);
+        assert!(
+            map.entries[0]
+                .calculation
+                .as_deref()
+                .unwrap()
+                .ends_with("= 26px")
+        );
+        assert!(
+            map.entries[1]
+                .calculation
+                .as_deref()
+                .unwrap()
+                .contains("kept as a percentage")
+        );
+    }
 }

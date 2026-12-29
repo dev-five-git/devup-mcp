@@ -230,9 +230,9 @@ pub fn compare_png_bytes(
             channel_tolerance: options.channel_tolerance,
             max_channel_delta,
             mean_max_channel_delta: (total_pixels > 0)
-                .then(|| delta_sum as f64 / total_pixels as f64),
+                .then_some(delta_sum as f64 / total_pixels as f64),
             mean_luminance_delta: (opaque_pixels > 0)
-                .then(|| luminance_delta_sum as f64 / (10_000.0 * opaque_pixels as f64)),
+                .then_some(luminance_delta_sum as f64 / (10_000.0 * opaque_pixels as f64)),
             changed_bounds: (changed_pixels > 0).then(|| PixelBounds {
                 x: left,
                 y: top,
