@@ -1,4 +1,5 @@
 use super::*;
+use devup_mcp_devup_ui::script_text::{KeyText, ScriptText};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
     Expression, JSXAttribute, JSXAttributeValue, ObjectProperty, StringLiteral, TemplateLiteral,
@@ -120,7 +121,8 @@ fn javascript(file: &str, source: &str) -> (Vec<Reference>, Vec<DynamicReference
     }
     impl<'a> Visit<'a> for Visitor<'_> {
         fn visit_string_literal(&mut self, literal: &StringLiteral<'a>) {
-            let url = literal.value.as_str();
+            let url = literal.value.text();
+            let url = url.as_ref();
             if url.len() > 4096 {
                 self.dynamic.push(DynamicReference {
                     file: self.file.into(),
@@ -205,7 +207,7 @@ fn javascript(file: &str, source: &str) -> (Vec<Reference>, Vec<DynamicReference
             walk::walk_template_literal(self, literal);
         }
         fn visit_object_property(&mut self, property: &ObjectProperty<'a>) {
-            if let Some(name) = property.key.static_name()
+            if let Some(name) = property.key.key_text()
                 && ["src", "maskImage", "backgroundImage", "poster"].contains(&name.as_ref())
                 && !matches!(
                     property.value,

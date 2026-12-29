@@ -7,6 +7,7 @@
 //! and its own file is where that is checked. Whatever this source cannot
 //! read - a spread, an imported class, a plain class name - is not reported,
 //! because the cursor may be set there.
+use crate::script_text::{KeyText, ScriptText};
 use super::{Severity, Violation, site};
 use crate::effective_attributes::AttributeContext;
 use crate::style_props::DEVUP_PRIMITIVE_ELEMENTS;
@@ -46,7 +47,7 @@ fn object_cursor(object: &ObjectExpression<'_>) -> Cursor {
         .fold(Cursor::Unset, |found, property| {
             found.or(match property {
                 ObjectPropertyKind::ObjectProperty(property) => {
-                    match property.key.static_name().as_deref() {
+                    match property.key.key_text().as_deref() {
                         Some("cursor") => Cursor::Set,
                         Some(name)
                             if matches!(name, "_hover" | "selectors")
@@ -56,6 +57,13 @@ fn object_cursor(object: &ObjectExpression<'_>) -> Cursor {
                         }
                         Some(_) => Cursor::Unset,
                         None => Cursor::Unknown,
+                    }
+                }
+                ObjectPropertyKind::MethodProperty(method) => {
+                    match method.key.key_text().as_deref() {
+                        Some("cursor" | "_hover" | "selectors") | None => Cursor::Unknown,
+                        Some(name) if name.contains(":hover") => Cursor::Unknown,
+                        Some(_) => Cursor::Unset,
                     }
                 }
                 ObjectPropertyKind::SpreadProperty(spread) => style_cursor(&spread.argument),
@@ -77,7 +85,7 @@ fn style_cursor(expression: &Expression<'_>) -> Cursor {
 fn class_cursor(expression: &Expression<'_>, classes: &BTreeMap<String, Cursor>) -> Cursor {
     let read = |expression: &Expression<'_>| class_cursor(expression, classes);
     match expression.get_inner_expression() {
-        Expression::StringLiteral(value) if value.value.trim().is_empty() => Cursor::Unset,
+        Expression::StringLiteral(value) if value.value.text().trim().is_empty() => Cursor::Unset,
         Expression::NullLiteral(_) | Expression::BooleanLiteral(_) => Cursor::Unset,
         Expression::Identifier(id) if id.name == "undefined" => Cursor::Unset,
         Expression::Identifier(id) => classes
@@ -193,7 +201,7 @@ impl<'a> Visit<'a> for Declarations {
                 };
                 self.global_button |= object.properties.iter().any(|property| {
                     matches!(property, ObjectPropertyKind::ObjectProperty(property)
-                        if property.key.static_name().is_some_and(|name| selects_button(&name))
+                        if property.key.key_text().is_some_and(|name| selects_button(&name))
                             && style_cursor(&property.value) == Cursor::Set)
                 });
             }
@@ -260,7 +268,7 @@ impl Collector<'_> {
                 "className" => match (&attribute.value, value) {
                     (_, Some(value)) => class_cursor(value, &self.declared.classes),
                     (Some(JSXAttributeValue::StringLiteral(text)), _)
-                        if text.value.trim().is_empty() =>
+                        if text.value.text().trim().is_empty() =>
                     {
                         Cursor::Unset
                     }
@@ -380,7 +388,7 @@ fn declarations(program: &Program<'_>) -> Declarations {
 pub fn has_global_button_cursor(source: &str) -> bool {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::tsx()).parse();
-    !parsed.panicked
+    !parsed.fatal_error
         && parsed.diagnostics.is_empty()
         && declarations(&parsed.program).global_button
 }
@@ -393,7 +401,7 @@ pub fn answered_by_global(finding: &Violation) -> bool {
 pub(super) fn findings(source: &str) -> Vec<Violation> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::tsx()).parse();
-    if parsed.panicked || !parsed.diagnostics.is_empty() {
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
         return Vec::new();
     }
     let mut collector = Collector {

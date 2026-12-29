@@ -1,6 +1,7 @@
 //! Positive fixture provenance for the runtime binding actually imported.
 //! Unknown calls are not proof of fixture data. In particular a schema passed
 //! to an opaque decoder is not the decoder's returned application data.
+use crate::script_text::{KeyText, ScriptText};
 use super::error;
 use crate::ui_validate::{SourceFile, Violation};
 use oxc_allocator::Allocator;
@@ -70,8 +71,12 @@ fn expression(node: &Expression<'_>) -> Flow {
                 .enumerate()
                 .filter_map(|(index, property)| match property {
                     ObjectPropertyKind::ObjectProperty(property) => Some((
-                        property.key.static_name()?.to_string(),
+                        property.key.key_text()?.to_string(),
                         expression(&property.value),
+                    )),
+                    ObjectPropertyKind::MethodProperty(method) => Some((
+                        method.key.key_text()?.into_owned(),
+                        function_flow(&method.value),
                     )),
                     ObjectPropertyKind::SpreadProperty(spread) => {
                         Some((format!("...{index}"), expression(&spread.argument)))
@@ -86,7 +91,7 @@ fn expression(node: &Expression<'_>) -> Flow {
         Expression::ComputedMemberExpression(member) => Flow::Member(
             Box::new(expression(&member.object)),
             if let Expression::StringLiteral(key) = member.expression.get_inner_expression() {
-                key.value.to_string()
+                key.value.text().into_owned()
             } else {
                 "*".into()
             },
@@ -198,16 +203,16 @@ fn imports(node: &ImportDeclaration<'_>) -> Vec<(String, Flow)> {
             {
                 Some((
                     value.local.name.to_string(),
-                    Flow::Import(node.source.value.to_string(), value.imported.to_string()),
+                    Flow::Import(node.source.value.text().into_owned(), value.imported.to_string()),
                 ))
             }
             ImportDeclarationSpecifier::ImportDefaultSpecifier(value) => Some((
                 value.local.name.to_string(),
-                Flow::Import(node.source.value.to_string(), "default".into()),
+                Flow::Import(node.source.value.text().into_owned(), "default".into()),
             )),
             ImportDeclarationSpecifier::ImportNamespaceSpecifier(value) => Some((
                 value.local.name.to_string(),
-                Flow::Namespace(node.source.value.to_string()),
+                Flow::Namespace(node.source.value.text().into_owned()),
             )),
             _ => None,
         })
@@ -274,7 +279,7 @@ fn module(source: &str) -> Module {
                         module.exports.insert(
                             specifier.exported.to_string(),
                             Flow::Import(
-                                node.source.value.to_string(),
+                                node.source.value.text().into_owned(),
                                 specifier.local.to_string(),
                             ),
                         );
@@ -284,7 +289,7 @@ fn module(source: &str) -> Module {
             Statement::ExportAllDeclaration(node)
                 if node.export_kind == ImportOrExportKind::Value =>
             {
-                module.stars.push(node.source.value.to_string())
+                module.stars.push(node.source.value.text().into_owned())
             }
             Statement::ExportDefaultDeclaration(node) => {
                 let value = if let ExportDefaultDeclarationKind::FunctionDeclaration(function) =
@@ -573,7 +578,7 @@ impl<'a> Visit<'a> for RuntimeUses {
             self.members
                 .entry(id.name.to_string())
                 .or_default()
-                .insert(key.value.to_string());
+                .insert(key.value.text().into_owned());
         }
         walk::walk_computed_member_expression(self, node);
     }
@@ -610,7 +615,7 @@ pub(super) fn findings(files: &[SourceFile], path: &str, source: &str) -> Vec<Vi
         let Statement::ImportDeclaration(node) = statement else {
             continue;
         };
-        let Some(target) = resolve_file(files, path, node.source.value.as_str()) else {
+        let Some(target) = resolve_file(files, path, &node.source.value.text()) else {
             continue;
         };
         if !normalized_path_is_utils(&target.path) || target.path == path {
@@ -630,7 +635,7 @@ pub(super) fn findings(files: &[SourceFile], path: &str, source: &str) -> Vec<Vi
                 _ => Vec::new(),
             };
             for imported in names {
-                if evaluator.exported(path, node.source.value.as_str(), &imported, 0) {
+                if evaluator.exported(path, &node.source.value.text(), &imported, 0) {
                     let mut finding = error(
                         node.span,
                         "fixture-instead-of-api",

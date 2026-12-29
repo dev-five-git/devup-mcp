@@ -1,5 +1,6 @@
 //! A minimal theme is a projection of actual generated references, including
 //! dependencies of typography tokens. Existing project names always win.
+use crate::script_text::ScriptText;
 use std::collections::BTreeSet;
 
 use devup_mcp_figma::{DevupError, ErrorCode};
@@ -38,9 +39,11 @@ impl TokenUsage {
             }
             fn visit_string_literal(&mut self, literal: &StringLiteral<'a>) {
                 if self.property.as_deref() == Some("typography") {
-                    self.usage.typography.insert(literal.value.to_string());
+                    self.usage
+                        .typography
+                        .insert(literal.value.text().into_owned());
                 } else if self.property.is_some() {
-                    dollar_references(literal.value.as_str(), &mut self.usage.tokens);
+                    dollar_references(&literal.value.text(), &mut self.usage.tokens);
                 }
             }
         }

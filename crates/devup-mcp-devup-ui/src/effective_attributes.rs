@@ -1,3 +1,4 @@
+use crate::script_text::{KeyText, ScriptText};
 use std::collections::{BTreeMap, BTreeSet};
 
 use oxc_ast::ast::*;
@@ -41,13 +42,20 @@ impl EffectiveAttributes {
                 for property in &object.properties {
                     match property {
                         ObjectPropertyKind::ObjectProperty(property) => {
-                            if let Some(name) = property.key.static_name() {
+                            if let Some(name) = property.key.key_text() {
                                 let name = name.into_owned();
                                 if name == "props" {
                                     self.expression(&property.value);
                                 } else {
                                     self.values.insert(name, expression_value(&property.value));
                                 }
+                            }
+                        }
+                        // `onClick() {}` is `onClick: function () {}`.
+                        ObjectPropertyKind::MethodProperty(method) => {
+                            if let Some(name) = method.key.key_text() {
+                                self.values
+                                    .insert(name.into_owned(), AttributeValue::default());
                             }
                         }
                         ObjectPropertyKind::SpreadProperty(spread) => {
@@ -85,10 +93,10 @@ impl EffectiveAttributes {
 fn expression_value(expression: &Expression<'_>) -> AttributeValue {
     match expression.get_inner_expression() {
         Expression::StringLiteral(value) => AttributeValue {
-            literal: Some(value.value.to_string()),
+            literal: Some(value.value.text().into_owned()),
             boolean: match value.value.as_str() {
-                "true" => Some(true),
-                "false" => Some(false),
+                Some("true") => Some(true),
+                Some("false") => Some(false),
                 _ => None,
             },
             ..Default::default()
@@ -114,7 +122,7 @@ impl<'a> Visit<'a> for TransitionReader {
     fn visit_object_property(&mut self, property: &ObjectProperty<'a>) {
         self.found |= property
             .key
-            .static_name()
+            .key_text()
             .is_some_and(|name| name.starts_with("transition"));
         walk::walk_object_property(self, property);
     }
@@ -171,10 +179,10 @@ impl AttributeContext {
                             ..Default::default()
                         },
                         Some(JSXAttributeValue::StringLiteral(value)) => AttributeValue {
-                            literal: Some(value.value.to_string()),
+                            literal: Some(value.value.text().into_owned()),
                             boolean: match value.value.as_str() {
-                                "true" => Some(true),
-                                "false" => Some(false),
+                                Some("true") => Some(true),
+                                Some("false") => Some(false),
                                 _ => None,
                             },
                             ..Default::default()

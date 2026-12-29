@@ -1,0 +1,7 @@
+{
+  "changes": {
+    "Cargo.toml": "Patch"
+  },
+  "note": "Read source with oxc 0.165, keeping object methods and quoted keys visible to every check",
+  "date": "2026-12-29T02:54:26.112Z"
+}

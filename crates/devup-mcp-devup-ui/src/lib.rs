@@ -2,6 +2,7 @@ pub mod codegen;
 pub mod effective_attributes;
 mod html_props;
 pub mod provenance;
+pub mod script_text;
 mod shadow_order;
 pub mod style_props;
 pub mod theme;

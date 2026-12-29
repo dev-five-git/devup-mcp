@@ -10,6 +10,7 @@
 //! rule drawn as a mask in a box that stretches. It measures nothing: wrapping,
 //! overlap and rendered geometry stay runtime questions.
 
+use crate::script_text::ScriptText;
 use std::collections::BTreeMap;
 
 use oxc_allocator::Allocator;
@@ -145,10 +146,10 @@ fn string_attributes(element: &JSXOpeningElement<'_>, source: &str) -> BTreeMap<
                 return None;
             };
             let value = match attribute.value.as_ref()? {
-                JSXAttributeValue::StringLiteral(text) => text.value.to_string(),
+                JSXAttributeValue::StringLiteral(text) => text.value.text().into_owned(),
                 JSXAttributeValue::ExpressionContainer(container) => {
                     match container.expression.as_expression()?.get_inner_expression() {
-                        Expression::StringLiteral(text) => text.value.to_string(),
+                        Expression::StringLiteral(text) => text.value.text().into_owned(),
                         Expression::NumericLiteral(number) => number.value.to_string(),
                         _ => {
                             let span = container.expression.span();

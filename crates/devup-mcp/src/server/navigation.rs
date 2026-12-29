@@ -2,6 +2,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use devup_mcp_devup_ui::effective_attributes::AttributeContext;
 
+use devup_mcp_devup_ui::script_text::{KeyText, ScriptText};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{Visit, walk};
@@ -15,9 +16,9 @@ fn array(v: &Value) -> &[Value] {
 
 fn literal(a: &JSXAttribute<'_>) -> Option<String> {
     match a.value.as_ref()? {
-        JSXAttributeValue::StringLiteral(s) => Some(s.value.to_string()),
+        JSXAttributeValue::StringLiteral(s) => Some(s.value.text().into_owned()),
         JSXAttributeValue::ExpressionContainer(c) => match &c.expression {
-            JSXExpression::StringLiteral(s) => Some(s.value.to_string()),
+            JSXExpression::StringLiteral(s) => Some(s.value.text().into_owned()),
             _ => None,
         },
         _ => None,
@@ -54,17 +55,21 @@ fn fixed_visual_marker(attrs: &BTreeMap<&str, &JSXAttribute<'_>>) -> bool {
                     if object
                         .properties
                         .iter()
-                        .any(|p| !matches!(p, ObjectPropertyKind::ObjectProperty(p) if !p.computed))
+                        .any(|p| match p {
+                            ObjectPropertyKind::ObjectProperty(p) => p.key.is_computed(),
+                            ObjectPropertyKind::MethodProperty(p) => p.key.is_computed(),
+                            ObjectPropertyKind::SpreadProperty(_) => true,
+                        })
                     {
                         continue;
                     }
                     for property in &object.properties {
                         if let ObjectPropertyKind::ObjectProperty(property) = property
-                            && let Some(key) = property.key.static_name()
+                            && let Some(key) = property.key.key_text()
                         {
                             match &property.value {
                                 Expression::StringLiteral(s) => {
-                                    values.insert(key.into_owned(), s.value.to_string());
+                                    values.insert(key.into_owned(), s.value.text().into_owned());
                                 }
                                 Expression::NumericLiteral(n) => {
                                     values.insert(key.into_owned(), n.value.to_string());
@@ -221,7 +226,7 @@ pub(super) fn source_evidence(source: &str) -> Value {
     }
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::tsx()).parse();
-    if parsed.panicked || !parsed.diagnostics.is_empty() {
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
         return json!({"elements":[],"diagnostics":[{"reason":"TSX parse failed; navigation coverage is unverified."}],"parsed":false});
     }
     let mut collector = Collector {

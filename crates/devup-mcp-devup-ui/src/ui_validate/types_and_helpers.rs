@@ -1,4 +1,6 @@
 
+use crate::script_text::{KeyText, ScriptText};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 #[path = "blur_layers.rs"]
 mod blur_layers;
@@ -586,7 +588,7 @@ impl<'t> TsxVisitor<'t> {
     fn check_value_tokens(&mut self, key: &str, value: &Expression) {
         match value {
             Expression::StringLiteral(text) if text.value.starts_with('$') => {
-                self.check_attribute_value(key, text.value.as_str(), text.span);
+                self.check_attribute_value(key, &text.value.text(), text.span);
             }
             Expression::ObjectExpression(nested) => self.check_object_tokens(nested),
             Expression::ArrayExpression(array) => {
@@ -602,19 +604,22 @@ impl<'t> TsxVisitor<'t> {
 
     fn check_static_object(&mut self, object: &ObjectExpression, call_name: &str) {
         for property in &object.properties {
-            let ObjectPropertyKind::ObjectProperty(property) = property else {
-                continue;
+            let (key, is_static, span) = match property {
+                ObjectPropertyKind::ObjectProperty(property) => (
+                    &property.key,
+                    is_static_expression(&property.value, call_name == "css", &self.static_consts),
+                    property.value.span(),
+                ),
+                ObjectPropertyKind::MethodProperty(method) => (&method.key, false, method.value.span),
+                ObjectPropertyKind::SpreadProperty(_) => continue,
             };
-            let key = property_key_name(&property.key).unwrap_or_else(|| "?".to_owned());
-            if !is_static_expression(&property.value, call_name == "css", &self.static_consts) {
+            let key = property_key_name(key).unwrap_or_else(|| "?".to_owned());
+            if !is_static {
                 self.violations.push(Violation {
                     rule: "runtime-value",
                     severity: Severity::Error,
                     context: Default::default(),
-                    byte_range: [
-                        property.value.span().start as usize,
-                        property.value.span().end as usize,
-                    ],
+                    byte_range: [span.start as usize, span.end as usize],
                     message: format!(
                         include_str!("../text/ui_validate-check_static_object_Violation-a031fb84.md"),
                         call_name = call_name,
@@ -663,14 +668,14 @@ impl<'a, 't> Visit<'a> for TsxVisitor<'t> {
                     {
                         rendered = match &attribute.value {
                             Some(JSXAttributeValue::StringLiteral(value)) => {
-                                Some(value.value.to_string())
+                                Some(value.value.text().into_owned())
                             }
                             Some(JSXAttributeValue::ExpressionContainer(container)) => container
                                 .expression
                                 .as_expression()
                                 .and_then(|expression| match expression.get_inner_expression() {
                                     Expression::StringLiteral(value) => {
-                                        Some(value.value.to_string())
+                                        Some(value.value.text().into_owned())
                                     }
                                     _ => None,
                                 }),
@@ -692,7 +697,7 @@ impl<'a, 't> Visit<'a> for TsxVisitor<'t> {
             let prop_name = name.name.as_str();
             self.check_unknown_prop(prop_name, name.span);
             if let Some(JSXAttributeValue::StringLiteral(literal)) = &attribute.value {
-                self.check_attribute_value(prop_name, literal.value.as_str(), literal.span);
+                self.check_attribute_value(prop_name, &literal.value.text(), literal.span);
             }
         }
         walk::walk_jsx_attribute(self, attribute);
@@ -713,11 +718,7 @@ fn jsx_element_name(name: &JSXElementName) -> Option<String> {
 }
 
 fn property_key_name(key: &PropertyKey) -> Option<String> {
-    match key {
-        PropertyKey::StaticIdentifier(identifier) => Some(identifier.name.as_str().to_owned()),
-        PropertyKey::StringLiteral(literal) => Some(literal.value.as_str().to_owned()),
-        _ => None,
-    }
+    key.key_text().map(Cow::into_owned)
 }
 
 /// Static-analysis check mirroring devup-ui's `css-utils-literal-only` rule and
@@ -778,6 +779,7 @@ fn is_static_expression(
                 ObjectPropertyKind::ObjectProperty(property) => {
                     is_static_expression(&property.value, conditional_classes, consts)
                 }
+                ObjectPropertyKind::MethodProperty(_) => false,
                 ObjectPropertyKind::SpreadProperty(spread) => {
                     is_static_expression(&spread.argument, false, consts)
                 }

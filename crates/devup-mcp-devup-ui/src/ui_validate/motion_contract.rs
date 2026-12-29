@@ -27,6 +27,7 @@
 //!
 //! The same pass records the first animation that repeats forever (an
 //! emphasis loop): reduced motion must stop it as it stops an entrance.
+use crate::script_text::{KeyText, ScriptText};
 use super::keyframes::{Bag, Declared};
 use super::{Severity, Violation, attribute, expression, property, site, string};
 use oxc_ast::ast::*;
@@ -77,7 +78,7 @@ fn marks_sequence(node: &JSXOpeningElement<'_>) -> bool {
 fn zero_like(expression: &Expression<'_>) -> bool {
     match expression.get_inner_expression() {
         Expression::NumericLiteral(number) => number.value == 0.0,
-        Expression::StringLiteral(text) => matches!(text.value.trim(), "0" | "0px" | "0fr" | "0%" | "0rem"),
+        Expression::StringLiteral(text) => matches!(text.value.text().trim(), "0" | "0px" | "0fr" | "0%" | "0rem"),
         _ => false,
     }
 }
@@ -87,7 +88,8 @@ fn fixed_length(expression: &Expression<'_>) -> bool {
     match expression.get_inner_expression() {
         Expression::NumericLiteral(number) => number.value > 0.0,
         Expression::StringLiteral(text) => {
-            let text = text.value.trim();
+            let text = text.value.text();
+            let text = text.trim();
             ["px", "rem", "em", "vh"].iter().any(|unit| {
                 text.strip_suffix(unit).is_some_and(|number| number.parse::<f64>().is_ok_and(|value| value > 0.0))
             })
@@ -99,7 +101,7 @@ fn fixed_length(expression: &Expression<'_>) -> bool {
 /// `delay: i * 0.06` (either order): the per-item step, in seconds.
 fn framer_step(object: &ObjectExpression<'_>) -> Option<(Span, f64)> {
     let delay = object.properties.iter().find_map(|item| match item {
-        ObjectPropertyKind::ObjectProperty(entry) if entry.key.static_name().is_some_and(|key| key == "delay") => Some(&**entry),
+        ObjectPropertyKind::ObjectProperty(entry) if entry.key.key_text().is_some_and(|key| key == "delay") => Some(&**entry),
         _ => None,
     })?;
     let Expression::BinaryExpression(binary) = delay.value.get_inner_expression() else {
@@ -279,7 +281,7 @@ impl<'a> Visit<'a> for Visitor<'_, '_> {
     }
 
     fn visit_object_property(&mut self, node: &ObjectProperty<'a>) {
-        let sequence = node.key.static_name().is_some_and(|key| SEQUENTIAL_SELECTORS.iter().any(|marker| key.contains(marker)));
+        let sequence = node.key.key_text().is_some_and(|key| SEQUENTIAL_SELECTORS.iter().any(|marker| key.contains(marker)));
         if sequence {
             self.contract.sequential.push(node.span);
         }
