@@ -113,18 +113,51 @@ struct JobState {
     finished: Option<Instant>,
 }
 
+/// The artifacts a reply's resource links and follow-up calls point into: the
+/// reply's own, and one per frame when several were exported together.
+fn linked_artifacts(reply: &Value) -> Vec<String> {
+    let own = [&reply["artifactId"], &reply["cache"]["artifactId"]];
+    let frames = reply["frames"].as_array().into_iter().flatten();
+    own.into_iter()
+        .chain(frames.map(|frame| &frame["artifactId"]))
+        .filter_map(|id| id.as_str().map(str::to_owned))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
 impl AssetJobs {
+    fn key(operation: &PendingOperation, request: &CollectionRequest, refresh: bool) -> String {
+        // These structures contain targets and output settings, never credentials.
+        Sha256::digest(format!("{operation:?}:{request:?}:{refresh}"))
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+
+    /// What the reply kept for this request links to. Empty when there is no
+    /// kept reply, it is still being made, or it failed and links to nothing.
+    fn kept_links(&self, key: &str) -> Vec<String> {
+        let jobs = self.0.lock().unwrap();
+        let kept = jobs.values().find(|job| job.key == key);
+        kept.and_then(|job| match &job.state.lock().unwrap().result {
+            Some(Ok(reply)) => Some(linked_artifacts(reply)),
+            _ => None,
+        })
+        .unwrap_or_default()
+    }
+
+    fn forget(&self, key: &str) {
+        self.0.lock().unwrap().retain(|_, job| job.key != key);
+    }
+
     fn acquire(
         &self,
         operation: &PendingOperation,
         request: &CollectionRequest,
         refresh: bool,
     ) -> Result<(Arc<AssetJob>, bool), DevupError> {
-        // These structures contain targets and output settings, never credentials.
-        let key = Sha256::digest(format!("{operation:?}:{request:?}:{refresh}"))
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>();
+        let key = Self::key(operation, request, refresh);
         let mut jobs = self.0.lock().unwrap();
         jobs.retain(|_, job| {
             let state = job.state.lock().unwrap();
@@ -687,6 +720,17 @@ impl DevupServer {
         request: CollectionRequest,
         refresh: bool,
     ) -> Result<Value, DevupError> {
+        // A kept reply carries links, not the outputs themselves. A refresh of the
+        // same design, or the memory limit, can drop the artifact behind them well
+        // before the reply expires, and repeating it then reads as a success whose
+        // resources do not exist.
+        let key = AssetJobs::key(&operation, &request, refresh);
+        for artifact_id in self.asset_jobs.kept_links(&key) {
+            if self.artifacts.get(&artifact_id).await.is_none() {
+                self.asset_jobs.forget(&key);
+                break;
+            }
+        }
         let (job, created) = self.asset_jobs.acquire(&operation, &request, refresh)?;
         if created {
             let server = self.clone();
