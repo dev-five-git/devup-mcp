@@ -1,0 +1,7 @@
+{
+  "changes": {
+    "Cargo.toml": "Patch"
+  },
+  "note": "Export again instead of repeating a kept reply whose artifact was replaced by refresh:true or dropped by the memory limit, so its resource links never answer \"resource not found\"",
+  "date": "2026-12-29T00:47:18.524Z"
+}

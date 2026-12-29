@@ -1,5 +1,31 @@
 use super::*;
 
+fn export_operation(outputs: &[&str]) -> PendingOperation {
+    PendingOperation::Export {
+        outputs: outputs.iter().map(|output| (*output).into()).collect(),
+        previous_design_fingerprints: None,
+        component_name: None,
+        include_diagnostics: false,
+        root_layout: devup_mcp_devup_ui::codegen::RootLayout::default(),
+        asset_names_per_node: true,
+        scope: "node".into(),
+        theme_options: Default::default(),
+        strict: false,
+        output_paths: Default::default(),
+        page_scaffold: None,
+        frame_ids: vec![],
+        all_screens: false,
+        asset_captures: vec![],
+        web_ready_images: false,
+        asset_output_paths: Default::default(),
+        asset_public_root: None,
+        fields: vec![],
+        response_selection: Default::default(),
+        delivery: super::super::delivery::DeliveryMode::Auto,
+        width_policy: None,
+    }
+}
+
 #[test]
 fn image_modes_have_distinct_jobs_and_same_mode_recovers_its_job() {
     let selection = devup_mcp_figma::AssetSelection {
@@ -22,29 +48,10 @@ fn image_modes_have_distinct_jobs_and_same_mode_recovers_its_job() {
         devup_mcp_figma::CollectionScope::Node,
     );
     request.asset_selections = vec![selection];
-    let operation = PendingOperation::Export {
-        outputs: vec!["assetManifest".into()],
-        previous_design_fingerprints: None,
-        component_name: None,
-        include_diagnostics: false,
-        root_layout: devup_mcp_devup_ui::codegen::RootLayout::default(),
-        asset_names_per_node: true,
-        scope: "node".into(),
-        theme_options: Default::default(),
-        strict: false,
-        output_paths: Default::default(),
-        page_scaffold: None,
-        frame_ids: vec![],
-        all_screens: false,
-        asset_captures: request.asset_selections.clone(),
-        web_ready_images: false,
-        asset_output_paths: Default::default(),
-        asset_public_root: None,
-        fields: vec![],
-        response_selection: Default::default(),
-        delivery: super::super::delivery::DeliveryMode::Auto,
-        width_policy: None,
-    };
+    let mut operation = export_operation(&["assetManifest"]);
+    if let PendingOperation::Export { asset_captures, .. } = &mut operation {
+        asset_captures.clone_from(&request.asset_selections);
+    }
     let jobs = AssetJobs::default();
     let (node, created) = jobs.acquire(&operation, &request, false).unwrap();
     assert!(created);
@@ -567,4 +574,104 @@ fn feedback_grayscale_reuse_is_written_at_a_redirected_path() {
     assert_eq!(row["outputPathRedirected"], true);
     assert!(row.get("fileStateReason").is_none());
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A kept reply is repeated only while what it links to is still held. A refresh of
+/// the same design replaces the artifact, so the reply kept from before it used to
+/// come back as a success whose every resource answered "resource not found".
+#[tokio::test]
+async fn a_kept_reply_is_not_repeated_once_its_artifact_is_gone() {
+    use super::super::{DevupAuth, DevupServer, Services};
+    use devup_mcp_figma::{
+        AuthStatus, CollectedPayload, CollectionScope, CollectionStats, FigmaTarget, FigmaUpstream,
+        PayloadCompleteness, RawNode, Snapshot,
+    };
+    struct Offline;
+    #[async_trait::async_trait]
+    impl DevupAuth for Offline {
+        async fn status(&self) -> Result<AuthStatus, DevupError> {
+            panic!("unexpected authentication")
+        }
+        async fn login(&self) -> Result<AuthStatus, DevupError> {
+            panic!("unexpected login")
+        }
+        async fn logout(&self) -> Result<AuthStatus, DevupError> {
+            panic!("unexpected logout")
+        }
+    }
+    #[async_trait::async_trait]
+    impl FigmaUpstream for Offline {
+        async fn list_tools(&self) -> Result<Vec<String>, DevupError> {
+            panic!("unexpected upstream discovery")
+        }
+        async fn call_read_tool(&self, _: ReadToolCall) -> Result<UpstreamResult, DevupError> {
+            panic!("unexpected upstream read")
+        }
+    }
+    let target =
+        FigmaTarget::parse("https://www.figma.com/design/Fixture/Example?node-id=1-1").unwrap();
+    let request = CollectionRequest::new(target.clone(), CollectionScope::Node);
+    let payload = || CollectedPayload {
+        target: target.clone(),
+        scope: CollectionScope::Node,
+        metadata: json!({}),
+        snapshot: Snapshot {
+            file_key: "Fixture".into(),
+            version: Some("1".into()),
+            roots: vec!["1:1".into()],
+            nodes: BTreeMap::from([(
+                "1:1".into(),
+                RawNode {
+                    id: "1:1".into(),
+                    node_type: "FRAME".into(),
+                    fields: serde_json::Map::from_iter([("name".into(), json!("Screen"))]),
+                    extra: Default::default(),
+                    field_errors: Default::default(),
+                },
+            )]),
+            diagnostics: vec![],
+        },
+        variables: None,
+        styles: None,
+        completeness: PayloadCompleteness::ResolvedValuesOnly,
+        source_version: Some("1".into()),
+        stats: CollectionStats::default(),
+        assets: vec![],
+        reference_png: None,
+        failures: vec![],
+    };
+    let server = DevupServer::new(Services::new(Arc::new(Offline), Arc::new(Offline)));
+    let key = super::super::ArtifactRequestKey::from_collection(&request);
+    let first = server
+        .artifacts
+        .insert(key.clone(), payload())
+        .await
+        .unwrap();
+    let export = async || {
+        server
+            .start_asset_job(export_operation(&["tsx"]), request.clone(), false)
+            .await
+            .unwrap()
+    };
+    let before = export().await;
+    assert_eq!(before["cache"]["artifactId"], first.artifact_id);
+    assert_eq!(
+        export().await["exportJob"]["jobId"], before["exportJob"]["jobId"],
+        "while the artifact is held, the kept reply is the answer"
+    );
+
+    // What refresh:true does: the same request is captured again under a new id.
+    let second = server.artifacts.insert(key, payload()).await.unwrap();
+    assert_ne!(first.artifact_id, second.artifact_id);
+    let after = export().await;
+    assert_eq!(after["cache"]["artifactId"], second.artifact_id);
+    assert!(server.artifacts.get(&first.artifact_id).await.is_none());
+}
+
+#[test]
+fn a_reply_names_every_artifact_it_links_to() {
+    let reply = json!({"artifactId": "a", "cache": {"artifactId": "a"},
+        "frames": [{"artifactId": "b"}, {"nodeId": "1:1"}]});
+    assert_eq!(linked_artifacts(&reply), ["a", "b"]);
+    assert!(linked_artifacts(&json!({"status": "complete"})).is_empty());
 }
