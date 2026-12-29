@@ -738,6 +738,41 @@ async fn bundle_query_data_not_rendered_abstains() -> anyhow::Result<()> {
     assert!(!has_rule(&output, "react-query-states"), "{output}");
     Ok(())
 }
+/// `queryFn() {}` is `queryFn: function () {}`, so it hides nothing about the options.
+#[tokio::test]
+async fn bundle_query_function_written_as_a_method_is_the_same_query() -> anyhow::Result<()> {
+    let card = |query: &str| {
+        format!(
+            "import {{useQuery}} from '@tanstack/react-query'; export function Card() {{ const {{data}} = useQuery({{queryKey:['x'],{query}}}); return <div>{{data.name}}</div> }}"
+        )
+    };
+    for query in [
+        "queryFn:async function(){return load()}",
+        "async queryFn(){return load()}",
+    ] {
+        let output = structural(&card(query), "src/components/Card.tsx").await?;
+        assert!(
+            output["violations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v["rule"] == "react-query-states" && v["severity"] == "error"),
+            "{query}: {output}"
+        );
+    }
+    Ok(())
+}
+#[tokio::test]
+async fn bundle_spread_handler_written_as_a_method_is_still_a_click_target() -> anyhow::Result<()> {
+    for props in ["onClick:function(){go()}", "onClick(){go()}"] {
+        let source = format!(
+            "'use client'; import {{Box}} from '@devup-ui/react'; export function Card() {{ return <Box {{...{{{props}}}}}>x</Box> }}"
+        );
+        let output = structural(&source, "src/components/Card.tsx").await?;
+        assert!(has_rule(&output, "missing-cursor"), "{props}: {output}");
+    }
+    Ok(())
+}
 #[tokio::test]
 async fn bundle_query_initial_data_downgrades_uncertain_access() -> anyhow::Result<()> {
     let output = structural("import {useQuery} from '@tanstack/react-query'; export function Card() { const {data} = useQuery({queryKey:['x'],queryFn:load,initialData:{name:'x'}}); return <div>{data.name}</div> }", "src/components/Card.tsx").await?;
