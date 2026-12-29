@@ -308,9 +308,13 @@ assetManifest/imageAudit and `asset-css-map.json`, schedules sorted batches of a
 most six and retains hidden, missing-source, failed and limit dispositions.
 Use assetPublicRoot for written `.webp` files and mapped code, or resources for
 reusable bytes. Custom assetRequests remain separate. Poll exportJob; resume
-paused work or cancel with jobAction. Polls return compact asset rows; add
-`responseFields` (e.g. `exportJob.assets`) to a poll for full rows. `assetJob`
-only references `exportJob`. Accepted results/checkpoints live in this
+paused work or cancel with jobAction. `exportJob.budget` is a planning estimate:
+paging and upstream throttling are measured per call, so poll the job instead of
+waiting for the whole batch, and split `frameIds` into one-frame calls to isolate
+slow frames. Polls return compact asset rows (identity, status, bytes and file
+state); add `responseFields` (e.g. `exportJob.assets`) to a poll for full rows
+with `exportDiagnostics` and `renderInfo`. A completed job also carries them in
+its `assetManifest`. `assetJob` only references `exportJob`. Accepted results/checkpoints live in this
 server process for the reported retention period. Scheduling is bounded to4096
 sources and128 MiB retained asset bytes; remaining IDs carry explicit failures
 and can be retried in smaller scopes. Read completeness and failures before use.
