@@ -10,6 +10,7 @@
 //! Types are read from this source alone: annotations, same-file types, and
 //! `typeof` checks. A value whose type is written elsewhere is an info, because
 //! nothing here says it is a number.
+use crate::script_text::{KeyText, ScriptText};
 use super::{Severity, Violation, site};
 use crate::style_props::{DEVUP_PRIMITIVE_ELEMENTS, is_length_like_prop};
 use oxc_allocator::Allocator;
@@ -131,14 +132,14 @@ impl<'p, 'a> Types<'p, 'a> {
                     return Number::Unknown;
                 };
                 if type_name(&access.object_type).is_some_and(|name| name == "CSSProperties") {
-                    return if is_length_like_prop(&key.value) {
+                    return if is_length_like_prop(&key.value.text()) {
                         Number::May
                     } else {
                         Number::Unknown
                     };
                 }
                 self.shape(&access.object_type, depth + 1)
-                    .and_then(|shape| shape.get(key.value.as_str()).copied())
+                    .and_then(|shape| shape.get(key.value.text().as_ref()).copied())
                     .unwrap_or(Number::Unknown)
             }
             TSType::TSTypeReference(_) => type_name(ty)
@@ -161,7 +162,7 @@ impl<'p, 'a> Types<'p, 'a> {
                     .map_or(Number::Unknown, |ty| {
                         self.number(&ty.type_annotation, depth + 1)
                     });
-                Some((property.key.static_name()?.into_owned(), number))
+                Some((property.key.key_text()?.into_owned(), number))
             })
             .collect()
     }
@@ -305,7 +306,7 @@ impl Collector<'_, '_, '_> {
                 for property in &object.properties {
                     let number = property
                         .key
-                        .static_name()
+                        .key_text()
                         .and_then(|name| value.shape.as_ref()?.get(name.as_ref()).copied())
                         .unwrap_or(Number::Unknown);
                     self.bind(
@@ -327,7 +328,7 @@ impl Collector<'_, '_, '_> {
                 }
             }
             BindingPattern::ArrayPattern(array) => {
-                for element in array.elements.iter().flatten() {
+                for element in array.elements.iter().filter_map(|item| item.as_binding_pattern()) {
                     self.bind(element, UNKNOWN);
                 }
             }
@@ -381,7 +382,7 @@ impl Collector<'_, '_, '_> {
                 .then(|| (compact(self.text(unary.argument.span())), kind.value.as_str()))
         })?;
         let (matching, other) = match kind {
-            "number" => (Some(Number::May), Some(Number::Never)),
+            Some("number") => (Some(Number::May), Some(Number::Never)),
             _ => (Some(Number::Never), None),
         };
         Some(if equal {
@@ -529,7 +530,8 @@ impl Collector<'_, '_, '_> {
                             ObjectPropertyKind::ObjectProperty(property) => {
                                 self.number(&property.value)
                             }
-                            ObjectPropertyKind::SpreadProperty(_) => Number::Unknown,
+                            ObjectPropertyKind::MethodProperty(_)
+                            | ObjectPropertyKind::SpreadProperty(_) => Number::Unknown,
                         })
                     })
             }
@@ -598,7 +600,7 @@ impl Collector<'_, '_, '_> {
         if let (BindingPattern::ArrayPattern(pattern), Some(Expression::CallExpression(call))) =
             (&node.id, node.init.as_ref().map(|init| init.get_inner_expression()))
             && matches!(&call.callee, Expression::Identifier(id) if id.name == "useState")
-            && let Some(Some(state)) = pattern.elements.first()
+            && let Some(state) = pattern.elements.first().and_then(|item| item.as_binding_pattern())
         {
             let binding = call
                 .type_arguments
@@ -640,10 +642,11 @@ impl Collector<'_, '_, '_> {
                         .iter()
                         .filter_map(|property| match property {
                             ObjectPropertyKind::ObjectProperty(property) => Some((
-                                property.key.static_name()?.into_owned(),
+                                property.key.key_text()?.into_owned(),
                                 self.number(&property.value),
                             )),
-                            ObjectPropertyKind::SpreadProperty(_) => None,
+                            ObjectPropertyKind::MethodProperty(_)
+                            | ObjectPropertyKind::SpreadProperty(_) => None,
                         })
                         .collect(),
                 ),
@@ -677,7 +680,7 @@ impl Collector<'_, '_, '_> {
             if name.starts_with('_') || name == "selectors" || name.contains('&') {
                 for property in &object.properties {
                     if let ObjectPropertyKind::ObjectProperty(property) = property
-                        && let Some(name) = property.key.static_name()
+                        && let Some(name) = property.key.key_text()
                     {
                         self.check(&name, &property.value, property.span);
                     }
@@ -853,7 +856,7 @@ impl<'a> Visit<'a> for Names {
 pub(super) fn findings(source: &str) -> Vec<Violation> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::tsx()).parse();
-    if parsed.panicked || !parsed.diagnostics.is_empty() {
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
         return Vec::new();
     }
     let mut names = Names::default();

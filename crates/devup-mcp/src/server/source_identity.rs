@@ -148,7 +148,7 @@ pub(super) fn inventory(source: &str) -> Result<Vec<Element>, String> {
     }
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::tsx()).parse();
-    if parsed.panicked || !parsed.diagnostics.is_empty() {
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
         return Err("Source is not valid TSX; no identity inferred.".into());
     }
     let mut collector = Collector {

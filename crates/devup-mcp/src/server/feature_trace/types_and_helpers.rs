@@ -8,6 +8,7 @@ use devup_mcp_devup_ui::{
     provenance::design_fingerprints,
 };
 use devup_mcp_figma::{DevupError, ErrorCode};
+use devup_mcp_devup_ui::script_text::ScriptText;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_parser::Parser;
@@ -281,9 +282,9 @@ impl Design {
             if key == "data-state" {
                 if let Some(JSXAttributeValue::StringLiteral(value)) = &a.value
                     && ["loading", "error", "empty", "validation", "authorization"]
-                        .contains(&value.value.as_str())
+                        .contains(&value.value.text().as_ref())
                 {
-                    self.states.insert(value.value.to_string());
+                    self.states.insert(value.value.text().into_owned());
                 }
                 continue;
             }
@@ -291,7 +292,7 @@ impl Design {
                 continue;
             }
             if let Some(JSXAttributeValue::StringLiteral(value)) = &a.value {
-                self.fields.insert(value.value.to_string());
+                self.fields.insert(value.value.text().into_owned());
             } else {
                 self.diagnostics.push(
                     json!({"reason":"Nonliteral field binding is unresolved.","attribute":key}),
@@ -311,7 +312,7 @@ fn design_source(source: &str) -> Design {
     }
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::tsx()).parse();
-    if parsed.panicked || !parsed.diagnostics.is_empty() {
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
         design
             .diagnostics
             .push(json!({"reason":"componentTsx could not be parsed; no bindings extracted."}));
@@ -385,7 +386,7 @@ async fn design(input: &FeatureTraceInput, artifacts: &ArtifactStore) -> Design 
         // oxc identifies actual comments so string literals cannot spoof hints.
         let allocator = Allocator::default();
         let parsed = Parser::new(&allocator, source, SourceType::tsx()).parse();
-        let hints = if parsed.diagnostics.is_empty() && !parsed.panicked {
+        let hints = if parsed.diagnostics.is_empty() && !parsed.fatal_error {
             parsed
                 .program
                 .comments

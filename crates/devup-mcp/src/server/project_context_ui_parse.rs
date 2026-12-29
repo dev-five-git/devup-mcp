@@ -2,6 +2,7 @@
 //! Source spans preserve declared types; unsupported types remain unresolved.
 use std::collections::{BTreeMap, BTreeSet};
 
+use devup_mcp_devup_ui::script_text::{KeyText, ScriptText};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_parser::Parser;
@@ -80,8 +81,8 @@ fn signatures(members: &[TSSignature<'_>], source: &str) -> (Vec<Value>, bool) {
     let mut complete = true;
     for member in members {
         match member {
-            TSSignature::TSPropertySignature(property) if !property.computed => {
-                if let Some(name) = property.key.static_name() {
+            TSSignature::TSPropertySignature(property) if !property.key.is_computed() => {
+                if let Some(name) = property.key.key_text() {
                     fields.push(json!({
                         "name":name, "optional":property.optional,
                         "type":property.type_annotation.as_ref().map(|a| a.type_annotation.span().source_text(source))
@@ -91,8 +92,8 @@ fn signatures(members: &[TSSignature<'_>], source: &str) -> (Vec<Value>, bool) {
                     complete = false;
                 }
             }
-            TSSignature::TSMethodSignature(method) if !method.computed => {
-                if let Some(name) = method.key.static_name() {
+            TSSignature::TSMethodSignature(method) if !method.key.is_computed() => {
+                if let Some(name) = method.key.key_text() {
                     // Keep the method signature as written, including generic parameters.
                     let start = method
                         .type_parameters
@@ -383,14 +384,14 @@ pub(super) fn parse(source: &str, source_type: SourceType) -> Result<Evidence, S
                         }
                         _ => continue,
                     };
-                    imported_locals.insert(local, (import.source.value.to_string(), name.clone()));
+                    imported_locals.insert(local, (import.source.value.text().into_owned(), name.clone()));
                     names.push(name);
                 }
                 // `import { type Foo }` carries no value edge, unlike a bare
                 // side-effect import or an explicitly empty import list.
                 if !names.is_empty() || import.specifiers.as_ref().is_none_or(|s| s.is_empty()) {
                     imports.push(Import {
-                        source: import.source.value.to_string(),
+                        source: import.source.value.text().into_owned(),
                         names,
                     });
                 }
@@ -446,11 +447,11 @@ pub(super) fn parse(source: &str, source_type: SourceType) -> Result<Evidence, S
                     reexports.push(Reexport {
                         exported: specifier.exported.to_string(),
                         imported,
-                        source: export.source.value.to_string(),
+                        source: export.source.value.text().into_owned(),
                     });
                 }
                 imports.push(Import {
-                    source: export.source.value.to_string(),
+                    source: export.source.value.text().into_owned(),
                     names,
                 });
             }
@@ -463,10 +464,10 @@ pub(super) fn parse(source: &str, source_type: SourceType) -> Result<Evidence, S
                         .as_ref()
                         .map_or("*".to_owned(), ToString::to_string),
                     imported: "*".to_owned(),
-                    source: export.source.value.to_string(),
+                    source: export.source.value.text().into_owned(),
                 });
                 imports.push(Import {
-                    source: export.source.value.to_string(),
+                    source: export.source.value.text().into_owned(),
                     names: vec!["*".to_owned()],
                 });
             }

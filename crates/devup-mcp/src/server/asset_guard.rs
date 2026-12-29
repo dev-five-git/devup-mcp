@@ -17,6 +17,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use devup_mcp_devup_ui::ui_validate::{Severity, Violation};
+use devup_mcp_devup_ui::script_text::KeyText;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{Visit, walk};
@@ -366,8 +367,8 @@ pub(super) fn asset_urls(source: &str) -> Vec<(String, [usize; 2])> {
             walk::walk_jsx_attribute(self, attr);
         }
         fn visit_object_property(&mut self, prop: &ObjectProperty<'a>) {
-            if !prop.computed
-                && prop.key.static_name().as_deref() == Some("src")
+            if !prop.key.is_computed()
+                && prop.key.key_text().as_deref() == Some("src")
                 && matches!(
                     &prop.value,
                     Expression::StringLiteral(_) | Expression::TemplateLiteral(_)

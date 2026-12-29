@@ -1,4 +1,5 @@
 //! Supplied-source structural checks. No path is ever opened or resolved on disk.
+use crate::script_text::{KeyText, ScriptText};
 use super::{Severity, UiValidation, Violation, validate_source};
 use crate::theme::{ProjectTheme, parse_project_theme};
 use oxc_allocator::Allocator;
@@ -264,7 +265,7 @@ impl<'a> Visit<'a> for Facts {
         walk::walk_import_declaration(self, node);
     }
     fn visit_method_definition(&mut self, node: &MethodDefinition<'a>) {
-        self.boundary |= node.key.static_name().is_some_and(|name| {
+        self.boundary |= node.key.key_text().is_some_and(|name| {
             matches!(
                 name.as_ref(),
                 "componentDidCatch" | "getDerivedStateFromError"
@@ -580,7 +581,8 @@ fn structural(file: &SourceFile, bundle_boundary: bool) -> Vec<Violation> {
     for statement in &program.body {
         match statement {
             Statement::ImportDeclaration(import) => {
-                let source = import.source.value.as_str();
+                let source = import.source.value.text();
+                let source = source.as_ref();
                 motion |= source == "framer-motion" || source == "motion/react";
                 uncertain_import |= !matches!(
                     source,
@@ -795,6 +797,16 @@ fn structural(file: &SourceFile, bundle_boundary: bool) -> Vec<Violation> {
     out
 }
 
+/// Whether a query option decides what is shown before data arrives.
+fn changes_states(key: &PropertyKey<'_>) -> bool {
+    key.key_text().is_none_or(|key| {
+        matches!(
+            key.as_ref(),
+            "initialData" | "placeholderData" | "suspense" | "throwOnError"
+        )
+    })
+}
+
 #[derive(Default)]
 struct Queries {
     bindings: Vec<(String, String, String, Span, bool)>,
@@ -806,15 +818,10 @@ impl<'a> Visit<'a> for Queries {
         {
             let uncertain_options = call.arguments.iter().any(|arg| match arg {
                 Argument::ObjectExpression(object) => object.properties.iter().any(|p| match p {
-                    ObjectPropertyKind::ObjectProperty(p) => {
-                        p.key.static_name().is_none_or(|key| {
-                            matches!(
-                                key.as_ref(),
-                                "initialData" | "placeholderData" | "suspense" | "throwOnError"
-                            )
-                        })
-                    }
-                    _ => true,
+                    ObjectPropertyKind::ObjectProperty(p) => changes_states(&p.key),
+                    // `queryFn() {}` is `queryFn: function () {}`.
+                    ObjectPropertyKind::MethodProperty(p) => changes_states(&p.key),
+                    ObjectPropertyKind::SpreadProperty(_) => true,
                 }),
                 _ => true,
             });
@@ -825,7 +832,7 @@ impl<'a> Visit<'a> for Queries {
                     let mut error = String::new();
                     for property in &pattern.properties {
                         if let (Some(key), BindingPattern::BindingIdentifier(id)) =
-                            (property.key.static_name(), &property.value)
+                            (property.key.key_text(), &property.value)
                         {
                             match key.as_ref() {
                                 "data" => data = Some(id.name.to_string()),

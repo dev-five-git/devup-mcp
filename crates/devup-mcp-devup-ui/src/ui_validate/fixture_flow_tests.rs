@@ -64,6 +64,24 @@ fn importing_actual_fixture_still_fails_beside_api_and_schema_exports() {
 }
 
 #[test]
+fn a_fixture_returned_from_a_method_is_the_same_fixture() {
+    for member in [
+        "list: function () { return [{id:1,title:'Fake'}] }",
+        "list() { return [{id:1,title:'Fake'}] }",
+    ] {
+        let files = vec![file(
+            "src/utils/news.ts",
+            &format!("export const news = {{ {member} }};"),
+        )];
+        let found = rules(
+            &files,
+            "import {news} from '@/utils/news'; const view=<main>{news.list().map(row=><p>{row.title}</p>)}</main>;",
+        );
+        assert_eq!(found.len(), 1, "{member}");
+    }
+}
+
+#[test]
 fn type_only_unused_and_test_imports_do_not_become_ui_data_reads() {
     let files = vec![file(
         "src/utils/records.ts",

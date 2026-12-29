@@ -1,4 +1,5 @@
 //! Source quality checks independent of whether the agent installed skills.
+use crate::script_text::ScriptText;
 use super::{Severity, Violation, site};
 use crate::style_props::is_known_style_prop;
 use oxc_allocator::Allocator;
@@ -11,7 +12,7 @@ use std::collections::BTreeMap;
 pub(super) fn findings(source: &str) -> Vec<Violation> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::tsx()).parse();
-    if parsed.panicked || !parsed.diagnostics.is_empty() { return Vec::new(); }
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() { return Vec::new(); }
     let mut visitor = Collector { source, findings: Vec::new() };
     for comment in &parsed.program.comments {
         if source[comment.span.start as usize..comment.span.end as usize].contains("@devup-") {
@@ -28,10 +29,10 @@ struct Collector<'a> { source: &'a str, findings: Vec<Violation> }
 
 fn literal(attribute: &JSXAttribute<'_>, source: &str) -> Option<String> {
     match attribute.value.as_ref()? {
-        JSXAttributeValue::StringLiteral(value) => Some(value.value.to_string()),
+        JSXAttributeValue::StringLiteral(value) => Some(value.value.text().into_owned()),
         JSXAttributeValue::ExpressionContainer(container) => {
             let expression = container.expression.as_expression()?;
-            if let Expression::StringLiteral(value) = expression { return Some(value.value.to_string()); }
+            if let Expression::StringLiteral(value) = expression { return Some(value.value.text().into_owned()); }
             if static_expression(expression) {
                 let span = expression.span();
                 Some(source[span.start as usize..span.end as usize].to_owned())

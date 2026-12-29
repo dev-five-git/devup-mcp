@@ -1,3 +1,4 @@
+use crate::script_text::ScriptText;
 use super::{Severity, Violation};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
@@ -120,10 +121,10 @@ fn attr_name<'a>(item: &'a JSXAttributeItem<'a>) -> Option<&'a str> {
 
 fn value_text(value: &JSXAttributeValue<'_>) -> Option<String> {
     match value {
-        JSXAttributeValue::StringLiteral(value) => Some(value.value.to_string()),
+        JSXAttributeValue::StringLiteral(value) => Some(value.value.text().into_owned()),
         JSXAttributeValue::ExpressionContainer(value) => match &value.expression {
             JSXExpression::Identifier(value) => Some(value.name.to_string()),
-            JSXExpression::StringLiteral(value) => Some(value.value.to_string()),
+            JSXExpression::StringLiteral(value) => Some(value.value.text().into_owned()),
             _ => None,
         },
         _ => None,

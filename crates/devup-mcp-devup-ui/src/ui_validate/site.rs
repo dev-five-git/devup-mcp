@@ -354,7 +354,7 @@ fn source_type(path: &str) -> SourceType {
 fn collect(path: &str, source: &str) -> Option<Vec<Element>> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, source_type(path)).parse();
-    if parsed.panicked || !parsed.diagnostics.is_empty() {
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
         return None;
     }
     let mut collector = Collector {

@@ -7,7 +7,9 @@
 //! Each test here writes one screen two ways and expects the same findings.
 
 use devup_mcp_devup_ui::theme::{ProjectTheme, parse_project_theme};
-use devup_mcp_devup_ui::ui_validate::{Severity, validate_devup_ui_tsx};
+use devup_mcp_devup_ui::ui_validate::{
+    Severity, SourceFile, validate_bundle, validate_devup_ui_tsx,
+};
 
 fn theme() -> ProjectTheme {
     parse_project_theme(
@@ -67,4 +69,49 @@ fn a_method_in_css_is_a_runtime_value() {
         "const card = css({ _hover: { color: function () { return 1 } } });",
         "const card = css({ _hover: { color() { return 1 } } });",
     );
+}
+
+/// The rules reported for one component file in a bundle.
+fn component_rules(content: &str) -> Vec<(&'static str, Severity)> {
+    let file = SourceFile {
+        path: "src/components/Card.tsx".into(),
+        content: content.into(),
+    };
+    validate_bundle(&[file], None, false)
+        .expect("one source file is a bundle")
+        .violations
+        .into_iter()
+        .map(|violation| (violation.rule, violation.severity))
+        .collect()
+}
+
+/// `queryFn() {}` is `queryFn: function () {}`, so it hides nothing about the
+/// other options and the missing states stay an error.
+#[test]
+fn a_query_function_written_as_a_method_is_the_same_query() {
+    for query in [
+        "queryFn:async function(){return load()}",
+        "async queryFn(){return load()}",
+    ] {
+        let found = component_rules(&format!(
+            "import {{useQuery}} from '@tanstack/react-query'; export function Card() {{ const {{data}} = useQuery({{queryKey:['x'],{query}}}); return <div>{{data.name}}</div> }}"
+        ));
+        assert!(
+            found.contains(&("react-query-states", Severity::Error)),
+            "{query}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn a_spread_handler_written_as_a_method_is_still_a_click_target() {
+    for props in ["onClick:function(){go()}", "onClick(){go()}"] {
+        let found = component_rules(&format!(
+            "'use client'; import {{Box}} from '@devup-ui/react'; export function Card() {{ return <Box {{...{{{props}}}}}>x</Box> }}"
+        ));
+        assert!(
+            found.iter().any(|(rule, _)| *rule == "missing-cursor"),
+            "{props}: {found:?}"
+        );
+    }
 }

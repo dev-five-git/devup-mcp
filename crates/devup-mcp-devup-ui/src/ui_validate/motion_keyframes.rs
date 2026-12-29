@@ -6,6 +6,7 @@
 //! *entrance* is a bag whose animation names keyframes that start hidden
 //! (`from: { opacity: 0 }`), or that move and are driven by a view timeline.
 //! A looping animation (`infinite`) is a loader or a pulse, not an entrance.
+use crate::script_text::{KeyText, ScriptText};
 use super::{BACKGROUND_PROPS, is_zero, property};
 use oxc_ast::ast::*;
 use oxc_span::Span;
@@ -54,7 +55,7 @@ fn only_rotates(object: &ObjectExpression<'_>) -> bool {
         let Expression::ObjectExpression(style) = frame.value.get_inner_expression() else { return false };
         for item in &style.properties {
             let ObjectPropertyKind::ObjectProperty(entry) = item else { return false };
-            let rotates = match (entry.key.static_name().as_deref(), literal_text(entry.value.get_inner_expression())) {
+            let rotates = match (entry.key.key_text().as_deref(), literal_text(entry.value.get_inner_expression())) {
                 (Some("rotate"), _) => true,
                 (Some("transform"), Some(text)) => text.split(')').map(str::trim).filter(|part| !part.is_empty()).all(|part| part.starts_with("rotate")),
                 _ => false,
@@ -101,7 +102,7 @@ pub(super) struct Bag<'b, 'a>(Vec<Entry<'b, 'a>>);
 
 fn literal_text<'b>(expression: &'b Expression<'_>) -> Option<&'b str> {
     match expression {
-        Expression::StringLiteral(text) => Some(text.value.as_str()),
+        Expression::StringLiteral(text) => text.value.as_str(),
         Expression::TemplateLiteral(template) if template.expressions.is_empty() => {
             template.quasis.first().map(|quasi| quasi.value.raw.as_str())
         }
@@ -124,7 +125,7 @@ impl<'b, 'a> Bag<'b, 'a> {
                     };
                     let expression = super::expression(attribute);
                     let text = match attribute.value.as_ref() {
-                        Some(JSXAttributeValue::StringLiteral(value)) => Some(value.value.as_str()),
+                        Some(JSXAttributeValue::StringLiteral(value)) => value.value.as_str(),
                         _ => expression.and_then(literal_text),
                     };
                     Some(Entry { key: name.name.as_str(), expression, text, span: attribute.span })
@@ -140,12 +141,14 @@ impl<'b, 'a> Bag<'b, 'a> {
                 .iter()
                 .filter_map(|item| match item {
                     ObjectPropertyKind::ObjectProperty(entry) => Some(&**entry),
-                    ObjectPropertyKind::SpreadProperty(_) => None,
+                    ObjectPropertyKind::MethodProperty(_) | ObjectPropertyKind::SpreadProperty(_) => None,
                 })
                 .filter_map(|entry| {
                     let key = match &entry.key {
                         PropertyKey::StaticIdentifier(name) => name.name.as_str(),
-                        PropertyKey::StringLiteral(name) => name.value.as_str(),
+                        PropertyKey::StaticStringLiteral(name) | PropertyKey::StringLiteral(name) => {
+                            name.value.as_str()?
+                        }
                         _ => return None,
                     };
                     let expression = entry.value.get_inner_expression();
@@ -198,7 +201,7 @@ impl<'b, 'a> Bag<'b, 'a> {
             return duration(text);
         }
         let shorthand = match self.entry("animation")?.expression? {
-            Expression::StringLiteral(text) => text.value.to_string(),
+            Expression::StringLiteral(text) => text.value.text().into_owned(),
             Expression::TemplateLiteral(template) => template.quasis.iter().map(|quasi| quasi.value.raw.as_str()).collect::<Vec<_>>().join(" "),
             _ => return None,
         };

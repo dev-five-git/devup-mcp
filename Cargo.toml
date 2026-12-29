@@ -28,11 +28,12 @@ keyring = "4.2"
 insta = { version = "1.49.0", features = ["glob", "json"] }
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 webp = { version = "=0.3.1", default-features = false }
-oxc_allocator = "=0.148.0"
-oxc_ast = "=0.148.0"
-oxc_ast_visit = "=0.148.0"
-oxc_parser = "=0.148.0"
-oxc_span = "=0.148.0"
+oxc_allocator = "=0.165.1"
+oxc_ast = "=0.165.1"
+oxc_ast_visit = "=0.165.1"
+oxc_parser = "=0.165.1"
+oxc_span = "=0.165.1"
+oxc_str = "=0.165.1"
 rand = "0.10"
 quick-xml = "0.43"
 reqwest = { version = "0.13", default-features = false, features = ["form", "json", "rustls"] }

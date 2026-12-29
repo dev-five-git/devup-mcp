@@ -1,3 +1,4 @@
+use crate::script_text::KeyText;
 use super::{Severity, Violation, site};
 use crate::effective_attributes::AttributeContext;
 use oxc_allocator::Allocator;
@@ -66,10 +67,10 @@ impl<'a> Visit<'a> for Globals {
                 if let Some(Expression::ObjectExpression(object)) = argument.as_expression() {
                     self.decoration |= object.properties.iter().any(|property| {
                         let ObjectPropertyKind::ObjectProperty(property) = property else { return false };
-                        property.key.static_name().is_some_and(|selector| {
+                        property.key.key_text().is_some_and(|selector| {
                             selector.split(',').any(|selector| selector.trim() == "a")
                         }) && matches!(&property.value, Expression::ObjectExpression(styles) if styles.properties.iter().any(|style| {
-                            matches!(style, ObjectPropertyKind::ObjectProperty(style) if style.key.static_name().is_some_and(|key| matches!(key.as_ref(), "textDecoration" | "text-decoration")))
+                            matches!(style, ObjectPropertyKind::ObjectProperty(style) if style.key.key_text().is_some_and(|key| matches!(key.as_ref(), "textDecoration" | "text-decoration")))
                         }))
                     });
                 }
@@ -85,7 +86,7 @@ impl<'a> Visit<'a> for Globals {
     }
 
     fn visit_object_property(&mut self, property: &ObjectProperty<'a>) {
-        self.motion |= property.key.static_name().is_some_and(|name| name.starts_with("animation"));
+        self.motion |= property.key.key_text().is_some_and(|name| name.starts_with("animation"));
         walk::walk_object_property(self, property);
     }
 }
@@ -96,7 +97,7 @@ pub fn has_global_link_decoration(source: &str) -> bool {
     let mut globals = Globals::default();
     globals.names.insert("globalCss".into());
     globals.visit_program(&parsed.program);
-    !parsed.panicked && parsed.diagnostics.is_empty() && globals.decoration
+    !parsed.fatal_error && parsed.diagnostics.is_empty() && globals.decoration
 }
 
 struct Collector<'s> {
@@ -136,7 +137,7 @@ impl<'a> Visit<'a> for Collector<'_> {
 pub(super) fn findings(source: &str) -> Vec<Violation> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::tsx()).parse();
-    if parsed.panicked || !parsed.diagnostics.is_empty() { return Vec::new() }
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() { return Vec::new() }
     let mut globals = Globals::default();
     globals.names.insert("globalCss".into());
     globals.visit_program(&parsed.program);

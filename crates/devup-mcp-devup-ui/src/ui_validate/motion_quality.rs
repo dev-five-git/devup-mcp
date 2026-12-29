@@ -45,6 +45,7 @@ mod keyframes;
 #[path = "motion_contract.rs"]
 mod contract;
 
+use crate::script_text::{KeyText, ScriptText};
 use super::{Severity, Violation, site};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
@@ -110,7 +111,7 @@ pub fn reduced_motion_finding(source: &str) -> Option<Violation> {
 pub fn handles_reduced_motion(source: &str) -> bool {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::tsx()).parse();
-    if parsed.panicked || !parsed.diagnostics.is_empty() {
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
         // Unparseable source is reported as invalid-syntax elsewhere; do not
         // add a motion finding on top of it.
         return true;
@@ -144,7 +145,7 @@ impl<'a> Visit<'a> for Preference {
         self.name(node.name.as_str());
     }
     fn visit_string_literal(&mut self, node: &StringLiteral<'a>) {
-        self.text(node.value.as_str());
+        self.text(&node.value.text());
     }
     fn visit_template_element(&mut self, node: &TemplateElement<'a>) {
         self.text(node.value.raw.as_str());
@@ -154,7 +155,7 @@ impl<'a> Visit<'a> for Preference {
 fn collect(source: &str) -> Option<Collector<'_>> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::tsx()).parse();
-    if parsed.panicked || !parsed.diagnostics.is_empty() {
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
         return None;
     }
     let mut components = MotionComponents(Vec::new(), keyframes::Declared(Vec::new()));
@@ -311,9 +312,9 @@ fn expression<'b, 'a>(attribute: &'b JSXAttribute<'a>) -> Option<&'b Expression<
 
 fn string<'b>(attribute: &'b JSXAttribute<'_>) -> Option<&'b str> {
     match attribute.value.as_ref()? {
-        JSXAttributeValue::StringLiteral(value) => Some(value.value.as_str()),
+        JSXAttributeValue::StringLiteral(value) => value.value.as_str(),
         _ => match expression(attribute)? {
-            Expression::StringLiteral(value) => Some(value.value.as_str()),
+            Expression::StringLiteral(value) => value.value.as_str(),
             _ => None,
         },
     }
@@ -322,7 +323,7 @@ fn string<'b>(attribute: &'b JSXAttribute<'_>) -> Option<&'b str> {
 fn property<'b, 'a>(object: &'b ObjectExpression<'a>, name: &str) -> Option<&'b Expression<'a>> {
     object.properties.iter().find_map(|item| match item {
         ObjectPropertyKind::ObjectProperty(property)
-            if property.key.static_name().is_some_and(|key| key == name) =>
+            if property.key.key_text().is_some_and(|key| key == name) =>
         {
             Some(property.value.get_inner_expression())
         }
@@ -333,7 +334,7 @@ fn property<'b, 'a>(object: &'b ObjectExpression<'a>, name: &str) -> Option<&'b 
 fn is_zero(expression: &Expression<'_>) -> bool {
     match expression {
         Expression::NumericLiteral(number) => number.value == 0.0,
-        Expression::StringLiteral(text) => text.value.trim() == "0",
+        Expression::StringLiteral(text) => text.value.text().trim() == "0",
         _ => false,
     }
 }
@@ -458,7 +459,7 @@ impl<'a> Visit<'a> for Collector<'_> {
     fn visit_object_property(&mut self, node: &ObjectProperty<'a>) {
         // `staggerChildren: 0.3`, or `delay: index * 0.3` (either order). A
         // fixed `delay: 0.3` is one wait, not a per-item step.
-        let step = match (node.key.static_name().as_deref(), node.value.get_inner_expression()) {
+        let step = match (node.key.key_text().as_deref(), node.value.get_inner_expression()) {
             (Some("staggerChildren"), Expression::NumericLiteral(number)) => Some(number.value),
             (Some("delay"), Expression::BinaryExpression(binary)) if binary.operator == BinaryOperator::Multiplication => {
                 match (binary.left.get_inner_expression(), binary.right.get_inner_expression()) {

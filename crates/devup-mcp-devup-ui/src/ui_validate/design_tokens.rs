@@ -8,6 +8,7 @@
 //! compared as sets, wherever in the implementation they are written. What
 //! source cannot settle - a value inside another component, or an unresolved
 //! condition - is reported as unverified, never as a match.
+use crate::script_text::{KeyText, ScriptText};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_ast_visit::{Visit, walk};
@@ -158,7 +159,7 @@ impl Uses<'_> {
     fn literals(&self, expression: &Expression<'_>, out: &mut Vec<String>) -> bool {
         match expression.get_inner_expression() {
             Expression::StringLiteral(value) => {
-                out.push(value.value.to_string());
+                out.push(value.value.text().into_owned());
                 false
             }
             // Devup UI reads a bare number as a multiple of 4px.
@@ -246,7 +247,7 @@ impl Uses<'_> {
     fn object(&mut self, element: usize, object: &ObjectExpression<'_>, state: Option<&str>) {
         for property in &object.properties {
             if let ObjectPropertyKind::ObjectProperty(property) = property
-                && let Some(name) = property.key.static_name()
+                && let Some(name) = property.key.key_text()
             {
                 self.property(element, &name, &property.value, state, property.span);
             }
@@ -427,7 +428,7 @@ impl<'a> Visit<'a> for Uses<'_> {
                 Some(JSXAttributeValue::StringLiteral(value)) => self.record(
                     element,
                     &name.name,
-                    &[value.value.to_string()],
+                    &[value.value.text().into_owned()],
                     false,
                     None,
                     attribute.span,
@@ -509,7 +510,7 @@ struct Read {
 fn read(source: &str, scope: &TokenScope<'_>) -> Result<Read, String> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, SourceType::tsx()).parse();
-    if parsed.panicked || !parsed.diagnostics.is_empty() {
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
         return Err("the source does not parse".into());
     }
     let only = match scope.line {
