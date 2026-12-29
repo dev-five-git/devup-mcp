@@ -1,0 +1,7 @@
+{
+  "changes": {
+    "Cargo.toml": "Patch"
+  },
+  "note": "Hand out motion components and the audit runner with the same line endings from the Windows binary",
+  "date": "2026-12-29T03:53:15.860Z"
+}

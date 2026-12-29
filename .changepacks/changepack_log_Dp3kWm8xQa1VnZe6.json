@@ -1,0 +1,7 @@
+{
+  "changes": {
+    "Cargo.toml": "Patch"
+  },
+  "note": "Update dependencies to their latest versions, including the Playwright 1.66.1 pinned for generated runtime audits",
+  "date": "2026-12-29T02:40:48.883Z"
+}

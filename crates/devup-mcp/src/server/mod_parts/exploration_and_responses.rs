@@ -850,7 +850,7 @@ impl ServerHandler for DevupServer {
             .ok_or_else(|| ErrorData::invalid_params(format!("Unknown prompt: {}", request.name), None))
     }
 
-    fn get_info(&self) -> ServerInfo {
+    fn get_info(&self) -> ServerConfig {
         // Initialize is the first moment a real session exists, which makes it
         // the right place to start the release lookup: server construction is
         // not, because `self_check()` constructs a server on a thread with no
@@ -858,7 +858,7 @@ impl ServerHandler for DevupServer {
         // idempotent and returns immediately when disabled or when there is no
         // runtime, so this costs nothing here.
         release_check::spawn();
-        ServerInfo::new(
+        ServerConfig::new(
             ServerCapabilities::builder()
                 .enable_prompts()
                 .enable_resources()

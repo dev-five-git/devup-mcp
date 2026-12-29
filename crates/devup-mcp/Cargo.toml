@@ -23,12 +23,12 @@ oxc_parser.workspace = true
 oxc_span.workspace = true
 dunce.workspace = true
 rmcp.workspace = true
-rusqlite = { version = "0.41.0", features = ["bundled", "serialize"] }
+rusqlite = { version = "0.44.0", features = ["bundled", "serialize"] }
 rand.workspace = true
 # The release check needs an outbound GET. It was already here as a
 # dev-dependency for the axum-backed test servers; a normal dependency serves
 # both, so the duplicate entry below is gone.
-devup-access-checker = "=0.1.1"
+devup-access-checker = "=0.1.3"
 reqwest.workspace = true
 quick-xml.workspace = true
 schemars.workspace = true
@@ -54,4 +54,4 @@ tokio = { workspace = true, features = ["test-util"] }
 # figma crate's transport tests use, so the tool surface is driven end to end.
 tokio-tungstenite.workspace = true
 futures-util.workspace = true
-jsonschema = "0.59.0"
+jsonschema = "0.68.0"
