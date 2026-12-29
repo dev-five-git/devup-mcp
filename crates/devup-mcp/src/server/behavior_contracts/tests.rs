@@ -33,6 +33,32 @@ fn kind<'a>(result: &'a Value, name: &str) -> &'a Value {
         .unwrap()
 }
 
+/// A CRLF checkout on the Windows builder used to reach the user's project.
+#[test]
+fn handed_out_code_is_the_same_on_every_platform() {
+    for (name, source) in [
+        (
+            "MotionController.tsx",
+            include_str!("templates/MotionController.tsx"),
+        ),
+        (
+            "motion-runtime.ts",
+            include_str!("templates/motion-runtime.ts"),
+        ),
+        ("Reveal.tsx", include_str!("templates/Reveal.tsx")),
+        (
+            "run.mjs",
+            include_str!("../../../../../harness/runtime-audit/run.mjs"),
+        ),
+        (
+            "runner-package.json",
+            include_str!("../../../../../harness/runtime-audit/runner-package.json"),
+        ),
+    ] {
+        assert!(!source.contains('\r'), "{name} was built with CRLF");
+    }
+}
+
 #[test]
 fn presentation_decimals_keep_units_and_require_real_backend_sources() {
     let design = snapshot(
