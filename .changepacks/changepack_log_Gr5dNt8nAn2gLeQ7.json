@@ -1,7 +1,0 @@
-{
-  "changes": {
-    "Cargo.toml": "Patch"
-  },
-  "note": "Export gradients where Figma draws them: the angle of a linear one in a box that is not square, and the size of a radial one that is turned",
-  "date": "2026-12-30T08:20:00.000Z"
-}
