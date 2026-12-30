@@ -13,7 +13,7 @@ expression: actual
       pr="110px"
       pt="49px"
     >
-      <Box bg="linear-gradient(-47deg, #8ADAFF 29.62%, #C6C9CE 83.86%)" borderRadius="1000px" boxSize="150px" overflow="hidden" />
+      <Box bg="linear-gradient(-47.29deg, #8ADAFF 29.61%, #C6C9CE 83.87%)" borderRadius="1000px" boxSize="150px" overflow="hidden" />
     </Flex>
   )
 }"
