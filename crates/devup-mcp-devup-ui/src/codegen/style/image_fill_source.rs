@@ -420,12 +420,15 @@ fn gradient_css(
         "radial" => {
             let inverse = inverse_transform(transform)?;
             let center = apply_transform(inverse, [0.5, 0.5]);
-            let radius = apply_transform(inverse, [1.0, 1.0]);
+            // How far the ellipse reaches along each axis, also when it is
+            // turned. CSS cannot turn an ellipse, so one that is turned and
+            // not round stays an approximation.
+            let reach = |row: [f64; 3]| row[0].hypot(row[1]) / 2.0;
             (
                 format!(
                     "radial-gradient({}% {}% at {}% {}%, ",
-                    format_number((radius[0] - center[0]).abs() * 100.0),
-                    format_number((radius[1] - center[1]).abs() * 100.0),
+                    format_number(reach(inverse[0]) * 100.0),
+                    format_number(reach(inverse[1]) * 100.0),
                     format_number(center[0] * 100.0),
                     format_number(center[1] * 100.0)
                 ),
@@ -537,6 +540,24 @@ fn apply_transform(matrix: [[f64; 3]; 2], point: [f64; 2]) -> [f64; 2] {
     ]
 }
 
+/// The CSS angle (up is 0 degrees, clockwise) of a linear gradient.
+///
+/// Figma keeps a gradient in the unit square and stretches it with the box, so
+/// the lines of one colour are no longer at a right angle to the line between
+/// the two handles, as CSS always draws them. The first row of the transform
+/// is how the position changes along x and y, which is at a right angle to
+/// those lines. The plugin's `_calculateLinearAngle` does the same.
+fn linear_angle(transform: [[f64; 3]; 2], width: f64, height: f64) -> f64 {
+    let [along_x, along_y, _] = transform[0];
+    // A line has no height. 0.01 is the smallest size of anything else.
+    let degrees = (along_x / width.max(0.01))
+        .atan2(-along_y / height.max(0.01))
+        .to_degrees();
+    let angle = (degrees * 100.0).round() / 100.0;
+    // Straight down is written as -180
+    if angle == 180.0 { -180.0 } else { angle }
+}
+
 fn linear_geometry(
     transform: [[f64; 3]; 2],
     width: f64,
@@ -548,12 +569,7 @@ fn linear_geometry(
     let normalized_end = apply_transform(inverse, [1.0, 0.5]);
     let start = [normalized_start[0] * width, normalized_start[1] * height];
     let end = [normalized_end[0] * width, normalized_end[1] * height];
-    let mut figma_angle = (end[1] - start[1]).atan2(end[0] - start[0]).to_degrees() - 90.0;
-    figma_angle %= 360.0;
-    if figma_angle < 0.0 {
-        figma_angle += 360.0;
-    }
-    let angle = ((figma_angle - 180.0) % 360.0).round();
+    let angle = linear_angle(transform, width, height);
     let radians = angle.to_radians();
     let half = ((width * radians.sin()).abs() + (height * radians.cos()).abs()) / 2.0;
     let center = [width / 2.0, height / 2.0];

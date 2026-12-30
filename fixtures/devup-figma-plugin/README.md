@@ -100,6 +100,17 @@ and coverage inventory are unchanged. Only the affected snapshot checksums are
 updated; complete outputs still compare byte for byte. These changes do not
 assert new pixel measurements of every pinned upstream screen.
 
+### Gradients in boxes that are not square (2026-12-30)
+
+The pinned plugin took the angle of a linear gradient from the line between its
+handles, which is wrong when the box is not square, and lost the size of a
+radial gradient that is turned (devup-figma-plugin#50). Codegen goldens 150 and
+152 follow the correction, as the plugin's own snapshots do: `-47deg` is
+`-47.29deg`, and `43% 21%` in a square is `33.84% 33.84%`, because its transform
+is a circle that is turned. Case JSON, upstream identity and inventory are
+unchanged; only these two snapshot checksums change. `gradient_geometry.rs`
+checks the position of the colours against Figma's transform.
+
 ### Prime absolute rectangle feedback (2026-11-06)
 
 Codegen goldens 022?025 now retain measured absolute RECTANGLE dimensions
